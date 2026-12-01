@@ -1,22 +1,38 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Images in the keyboard (2026-11-26): the toolbar's Images button. Until the offline image model ships
-// this is a small "coming soon" panel over the key rows (Boo, a serif title, one line, a status pill);
-// the same message as the app's Images page. "ABC" goes back to the keys.
+// Images in the keyboard: the toolbar's Images button.
+//
+// Which panel opens is decided by [openImagesPanel]. When this build has the picture engine, the real panel
+// (images_flow.dart) opens. Without the engine it is a small "coming soon" panel over the key rows (Boo, a serif
+// title, one line, a status pill), the same message as the app's Images page; "ABC" goes back to the keys.
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/widgets.dart';
 
 import '../../app/onboarding/booboard_mascot.dart';
+import '../../keyboard/keyboard_session.dart';
 import '../../keyboard/panels/keyboard_panel.dart';
-import 'images_debug_view.dart';
+import 'images_flow.dart';
 
+/// Whether this build has the picture engine. The Kotlin side only builds it with `-P booboardImages=true` and
+/// does not tell Dart, so the same build passes `--dart-define=BOOBOARD_IMAGES=true`. Debug builds always have
+/// the real panel (without the engine, Make answers "unsupported" and the panel says so); release builds show
+/// the coming-soon panel unless the define is set.
+const bool kImagesEngineBuilt = bool.fromEnvironment('BOOBOARD_IMAGES', defaultValue: kDebugMode);
+
+/// Opens Images in [session]: the real panel with the engine, the coming-soon panel without it. [engine] is for
+/// tests; it defaults to [kImagesEngineBuilt].
+void openImagesPanel(KeyboardSession session, {ImagesMemory? memory, bool? engine}) {
+  if (engine ?? kImagesEngineBuilt) {
+    unawaited(ImagesFlow.open(session, memory: memory));
+  } else {
+    session.openPanel(ImagesPanel());
+  }
+}
+
+/// The coming-soon panel (builds without the engine).
 class ImagesPanel extends KeyboardPanel {
-  /// [debugTools] shows the "Make test picture" button (debug builds only; phase 2 replaces it). Release builds
-  /// show the coming-soon view exactly as before. Tests pass the flag instead of relying on [kDebugMode].
-  ImagesPanel({bool? debugTools}) : debugTools = debugTools ?? kDebugMode;
-
-  final bool debugTools;
-
   @override
   String get id => 'images';
 
@@ -24,8 +40,7 @@ class ImagesPanel extends KeyboardPanel {
   PanelPlacement get placement => PanelPlacement.keys;
 
   @override
-  Widget build(BuildContext context, PanelContext panel) =>
-      debugTools ? ImagesDebugView(panel: panel) : _ImagesSoonView(panel: panel);
+  Widget build(BuildContext context, PanelContext panel) => _ImagesSoonView(panel: panel);
 }
 
 class _ImagesSoonView extends StatelessWidget {

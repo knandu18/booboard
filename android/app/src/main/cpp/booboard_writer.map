@@ -1,0 +1,6 @@
+{
+  global:
+    Java_app_booboard_keyboard_writer_LlamaNative_*;
+  local:
+    *;
+};

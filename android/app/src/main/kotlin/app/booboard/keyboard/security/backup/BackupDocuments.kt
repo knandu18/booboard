@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContract
@@ -122,6 +123,20 @@ private object CreateDocumentContract : ActivityResultContract<Pair<String, Stri
         if (resultCode == Activity.RESULT_OK) intent?.data else null
 }
 
+/**
+ * Where the picker should open. A pack file was saved by the browser, so the pack picker starts in the
+ * Downloads folder. Nothing else changes: every other picker (backups) opens where the system remembers.
+ */
+internal object PickerStart {
+    const val BOOPACK_MIME = "application/x-boopack"
+
+    /** The external-storage provider and its Download folder, as a document id (API 26+ honours it). */
+    const val DOWNLOADS_AUTHORITY = "com.android.externalstorage.documents"
+    const val DOWNLOADS_DOCUMENT_ID = "primary:Download"
+
+    fun startsInDownloads(mimeTypes: List<String>): Boolean = BOOPACK_MIME in mimeTypes
+}
+
 /** ACTION_OPEN_DOCUMENT restricted to the given MIME types. */
 private object OpenDocumentContract : ActivityResultContract<List<String>, Uri?>() {
     override fun createIntent(context: Context, input: List<String>): Intent {
@@ -129,6 +144,16 @@ private object OpenDocumentContract : ActivityResultContract<List<String>, Uri?>
             .addCategory(Intent.CATEGORY_OPENABLE)
             .setType("*/*")
         if (input.isNotEmpty()) intent.putExtra(Intent.EXTRA_MIME_TYPES, input.toTypedArray())
+        if (PickerStart.startsInDownloads(input)) {
+            // A hint only: when the provider or the system picker ignores it, the picker opens as before.
+            try {
+                intent.putExtra(
+                    DocumentsContract.EXTRA_INITIAL_URI,
+                    DocumentsContract.buildDocumentUri(PickerStart.DOWNLOADS_AUTHORITY, PickerStart.DOWNLOADS_DOCUMENT_ID),
+                )
+            } catch (_: RuntimeException) {
+            }
+        }
         return intent
     }
 

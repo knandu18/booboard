@@ -72,6 +72,29 @@
             android:process=":images"
             android:exported="false" />
 
+        <!--
+          Writing help (a small language model, llama.cpp). Same idea as Images: its own process so that running
+          out of memory ends only this helper. Only the keyboard (this app) can bind it; no foreground service.
+        -->
+        <service
+            android:name=".writer.WriterService"
+            android:process=":writer"
+            android:exported="false" />
+
+        <!--
+          Hands finished pictures to other apps (insert into a field, share sheet) as content URIs. Not exported:
+          only a URI the keyboard grants itself can be read, and only files under cache/images/ exist for it.
+        -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.images"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/image_paths" />
+        </provider>
+
         <!-- Don't delete: used by the Flutter tool to generate GeneratedPluginRegistrant. -->
         <meta-data
             android:name="flutterEmbedding"

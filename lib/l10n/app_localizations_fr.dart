@@ -629,6 +629,23 @@ class AppLocalizationsFr extends AppLocalizations {
       'Aucun navigateur ne peut ouvrir le lien. Copiez plutôt le lien de la page des publications.';
 
   @override
+  String get packsDownloadedHint =>
+      'Téléchargé ? Touchez Importer pour l\'installer.';
+
+  @override
+  String get packsDownloadedWhy =>
+      'BooBoard ne peut pas l\'installer seul : il n\'a pas accès à internet. Votre navigateur le télécharge et vous l\'importez ici.';
+
+  @override
+  String get packsImportButton => 'Importer';
+
+  @override
+  String get packsDownloadAgain => 'Télécharger à nouveau';
+
+  @override
+  String get packsHideHint => 'Masquer cet indice';
+
+  @override
   String get packsImportCheckedBody =>
       'Choisissez le fichier .boopack téléchargé. Il est vérifié sur ce téléphone, puis installé.';
 

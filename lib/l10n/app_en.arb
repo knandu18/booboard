@@ -813,6 +813,26 @@
   "@packsNoBrowser": {
     "description": "Snackbar when no browser app is installed."
   },
+  "packsDownloadedHint": "Downloaded? Tap Import to install it.",
+  "@packsDownloadedHint": {
+    "description": "Packs: shown on a pack row after Download was tapped; tells the user the file still has to be imported."
+  },
+  "packsDownloadedWhy": "BooBoard can't install it by itself: it has no internet, so your browser downloads it and you import it here.",
+  "@packsDownloadedWhy": {
+    "description": "Packs: explains why the user has to import the downloaded file."
+  },
+  "packsImportButton": "Import",
+  "@packsImportButton": {
+    "description": "Packs: button on a pack row that opens the file picker to import the downloaded pack."
+  },
+  "packsDownloadAgain": "Download again",
+  "@packsDownloadAgain": {
+    "description": "Packs: small button on a downloaded-but-not-installed pack row that opens the browser download again."
+  },
+  "packsHideHint": "Hide this hint",
+  "@packsHideHint": {
+    "description": "Packs: tooltip of the close button on the downloaded-pack hint."
+  },
   "packsImportCheckedBody": "Pick the downloaded .boopack file. It is checked on this phone, then installed.",
   "@packsImportCheckedBody": {
     "description": "Subtitle of the import tile."

@@ -619,6 +619,23 @@ class AppLocalizationsId extends AppLocalizations {
       'Tidak ada browser yang bisa membuka tautan. Salin tautan halaman rilis sebagai gantinya.';
 
   @override
+  String get packsDownloadedHint =>
+      'Sudah diunduh? Ketuk Impor untuk memasangnya.';
+
+  @override
+  String get packsDownloadedWhy =>
+      'BooBoard tidak bisa memasangnya sendiri: aplikasi ini tidak punya internet. Browser Anda mengunduhnya dan Anda mengimpornya di sini.';
+
+  @override
+  String get packsImportButton => 'Impor';
+
+  @override
+  String get packsDownloadAgain => 'Unduh lagi';
+
+  @override
+  String get packsHideHint => 'Sembunyikan petunjuk ini';
+
+  @override
   String get packsImportCheckedBody =>
       'Pilih file .boopack yang diunduh. File diperiksa di ponsel ini, lalu dipasang.';
 

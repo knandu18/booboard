@@ -616,6 +616,23 @@ class AppLocalizationsHi extends AppLocalizations {
       'कोई ब्राउज़र यह लिंक नहीं खोल सकता। इसके बजाय रिलीज़ पेज का लिंक कॉपी करें।';
 
   @override
+  String get packsDownloadedHint =>
+      'डाउनलोड हो गया? इंस्टॉल करने के लिए इंपोर्ट पर टैप करें।';
+
+  @override
+  String get packsDownloadedWhy =>
+      'BooBoard इसे खुद इंस्टॉल नहीं कर सकता: उसके पास इंटरनेट नहीं है। आपका ब्राउज़र इसे डाउनलोड करता है और आप इसे यहाँ इंपोर्ट करते हैं।';
+
+  @override
+  String get packsImportButton => 'इंपोर्ट करें';
+
+  @override
+  String get packsDownloadAgain => 'फिर से डाउनलोड करें';
+
+  @override
+  String get packsHideHint => 'यह संकेत छिपाएँ';
+
+  @override
   String get packsImportCheckedBody =>
       'डाउनलोड की गई .boopack फ़ाइल चुनें। इसे इसी फ़ोन पर जाँचा जाता है, फिर इंस्टॉल किया जाता है।';
 

@@ -273,12 +273,14 @@ enum class ContextMenuAction(val raw: Int) {
 /**
  * Wave 4 adds `dictionary` (Chinese and Japanese conversion data, read from the pack folder).
  * Images adds `image` (the picture model, read by the `:images` helper process). New kinds are appended.
+ * Writing help adds `writer` (a small language model, read by the `:writer` helper process).
  */
 enum class PackKind(val raw: Int) {
   VOICE(0),
   TRANSLATION(1),
   DICTIONARY(2),
-  IMAGE(3);
+  IMAGE(3),
+  WRITER(4);
 
   companion object {
     private val pigeonValues = values()
@@ -344,6 +346,27 @@ enum class VoiceEventKind(val raw: Int) {
   }
 }
 
+/** Whether writing help (the ✨ Fix + finish strip) can run. See [ImeHostApi.writerInfo]. */
+enum class WriterAvailability(val raw: Int) {
+  /**
+   * This build has no writing engine (built without `-P booboardWriter=true`), or this phone's CPU type has none
+   * (only arm64-v8a and x86_64 do).
+   */
+  NOT_BUILT(0),
+  /** The engine is there but no writer pack is installed. */
+  NO_PACK(1),
+  /** Ready: a writer pack is installed. The model loads on the first [ImeHostApi.writerGenerate]. */
+  READY(2);
+
+  companion object {
+    private val pigeonValues = values()
+
+    fun ofRaw(raw: Int): WriterAvailability? {
+      return pigeonValues.getOrNull(raw)
+    }
+  }
+}
+
 /** Result of [ImeHostApi.makeImage]. */
 enum class ImageStartStatus(val raw: Int) {
   /** The helper was asked to make the picture; progress and the result arrive via ImeFlutterApi.onImageEvent. */
@@ -359,6 +382,24 @@ enum class ImageStartStatus(val raw: Int) {
     private val pigeonValues = values()
 
     fun ofRaw(raw: Int): ImageStartStatus? {
+      return pigeonValues.getOrNull(raw)
+    }
+  }
+}
+
+/** Result of [ImeHostApi.insertImage]. */
+enum class ImageInsertStatus(val raw: Int) {
+  /** Committed into the focused field with InputConnection.commitContent. */
+  INSERTED(0),
+  /** The focused app does not accept image/png (EditorInfo content MIME types) or refused it; the panel offers Share. */
+  NOT_ACCEPTED(1),
+  /** The file is missing, not a picture made by BooBoard (outside cache/images), or another error. */
+  FAILED(2);
+
+  companion object {
+    private val pigeonValues = values()
+
+    fun ofRaw(raw: Int): ImageInsertStatus? {
       return pigeonValues.getOrNull(raw)
     }
   }
@@ -1313,6 +1354,193 @@ data class VoiceEventMessage (
   }
 }
 
+/**
+ * What the keyboard needs to know to build prompts for the installed writer pack.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class WriterInfoMessage (
+  val availability: WriterAvailability,
+  /**
+   * Prompt format from the pack's writer.json, e.g. 'chatml_nothink' (ChatML with an empty think block).
+   * Empty when there is no pack.
+   */
+  val template: String,
+  /** Text the model needs at the very start of every prompt (e.g. '<s>'), from writer.json; usually empty. */
+  val bos: String,
+  /** Shown in settings, e.g. 'Qwen3.5 0.8B'. Empty when there is no pack. */
+  val modelName: String
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): WriterInfoMessage {
+      val availability = pigeonVar_list[0] as WriterAvailability
+      val template = pigeonVar_list[1] as String
+      val bos = pigeonVar_list[2] as String
+      val modelName = pigeonVar_list[3] as String
+      return WriterInfoMessage(availability, template, bos, modelName)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      availability,
+      template,
+      bos,
+      modelName,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as WriterInfoMessage
+    return MessagesPigeonUtils.deepEquals(this.availability, other.availability) && MessagesPigeonUtils.deepEquals(this.template, other.template) && MessagesPigeonUtils.deepEquals(this.bos, other.bos) && MessagesPigeonUtils.deepEquals(this.modelName, other.modelName)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.availability)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.template)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.bos)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.modelName)
+    return result
+  }
+  override fun toString(): String {
+    return "WriterInfoMessage(availability=$availability, template=$template, bos=$bos, modelName=$modelName)"
+  }
+}
+
+/**
+ * One generation request for [ImeHostApi.writerGenerate].
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class WriterRequestMessage (
+  /**
+   * The fixed start of the prompt (instructions and examples). The helper keeps it evaluated between calls
+   * while it is the same text, so a call only pays for [prompt]. May be empty.
+   */
+  val cachePrefix: String,
+  /** The rest of the prompt, appended to [cachePrefix] (the user's text in the model's chat format). */
+  val prompt: String,
+  /** Upper bound on new tokens. */
+  val maxTokens: Long,
+  /** 0 means greedy (always the most likely token). */
+  val temperature: Double,
+  /** Random seed for temperature > 0. */
+  val seed: Long,
+  /** Stop at the first newline in the output (the newline is not returned). */
+  val stopAtNewline: Boolean
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): WriterRequestMessage {
+      val cachePrefix = pigeonVar_list[0] as String
+      val prompt = pigeonVar_list[1] as String
+      val maxTokens = pigeonVar_list[2] as Long
+      val temperature = pigeonVar_list[3] as Double
+      val seed = pigeonVar_list[4] as Long
+      val stopAtNewline = pigeonVar_list[5] as Boolean
+      return WriterRequestMessage(cachePrefix, prompt, maxTokens, temperature, seed, stopAtNewline)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      cachePrefix,
+      prompt,
+      maxTokens,
+      temperature,
+      seed,
+      stopAtNewline,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as WriterRequestMessage
+    return MessagesPigeonUtils.deepEquals(this.cachePrefix, other.cachePrefix) && MessagesPigeonUtils.deepEquals(this.prompt, other.prompt) && MessagesPigeonUtils.deepEquals(this.maxTokens, other.maxTokens) && MessagesPigeonUtils.deepEquals(this.temperature, other.temperature) && MessagesPigeonUtils.deepEquals(this.seed, other.seed) && MessagesPigeonUtils.deepEquals(this.stopAtNewline, other.stopAtNewline)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.cachePrefix)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.prompt)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.maxTokens)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.temperature)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.seed)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.stopAtNewline)
+    return result
+  }
+  override fun toString(): String {
+    return "WriterRequestMessage(cachePrefix=$cachePrefix, prompt=$prompt, maxTokens=$maxTokens, temperature=$temperature, seed=$seed, stopAtNewline=$stopAtNewline)"
+  }
+}
+
+/**
+ * Result of [ImeHostApi.writerGenerate].
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class WriterResultMessage (
+  /**
+   * 'ok', 'stopped' (writerStop was called), 'no_pack', 'unsupported', 'load_failed', 'busy' (another request is
+   * running) or 'failed'.
+   */
+  val status: String,
+  /**
+   * The generated text only (not the prompt), without end-of-turn tokens. Empty unless status is 'ok' or
+   * 'stopped' (then it holds what was generated so far).
+   */
+  val text: String,
+  /** Time for this call in milliseconds, including a model load if one happened. */
+  val millis: Long
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): WriterResultMessage {
+      val status = pigeonVar_list[0] as String
+      val text = pigeonVar_list[1] as String
+      val millis = pigeonVar_list[2] as Long
+      return WriterResultMessage(status, text, millis)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      status,
+      text,
+      millis,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as WriterResultMessage
+    return MessagesPigeonUtils.deepEquals(this.status, other.status) && MessagesPigeonUtils.deepEquals(this.text, other.text) && MessagesPigeonUtils.deepEquals(this.millis, other.millis)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.status)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.text)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.millis)
+    return result
+  }
+  override fun toString(): String {
+    return "WriterResultMessage(status=$status, text=$text, millis=$millis)"
+  }
+}
+
 /** Generated class from Pigeon that represents data sent in messages. */
 data class ImageRequestMessage (
   /** The words to turn into a picture. Never logged, on either side. */
@@ -1465,105 +1693,130 @@ private open class MessagesPigeonCodec : StandardMessageCodec() {
       }
       137.toByte() -> {
         (readValue(buffer) as Long?)?.let {
-          ImageStartStatus.ofRaw(it.toInt())
+          WriterAvailability.ofRaw(it.toInt())
         }
       }
       138.toByte() -> {
         (readValue(buffer) as Long?)?.let {
-          ImageEventKind.ofRaw(it.toInt())
+          ImageStartStatus.ofRaw(it.toInt())
         }
       }
       139.toByte() -> {
-        (readValue(buffer) as? List<Any?>)?.let {
-          EditorInfoMessage.fromList(it)
+        (readValue(buffer) as Long?)?.let {
+          ImageInsertStatus.ofRaw(it.toInt())
         }
       }
       140.toByte() -> {
-        (readValue(buffer) as? List<Any?>)?.let {
-          SelectionMessage.fromList(it)
+        (readValue(buffer) as Long?)?.let {
+          ImageEventKind.ofRaw(it.toInt())
         }
       }
       141.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          SurroundingTextMessage.fromList(it)
+          EditorInfoMessage.fromList(it)
         }
       }
       142.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ClipMessage.fromList(it)
+          SelectionMessage.fromList(it)
         }
       }
       143.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          WindowMetricsMessage.fromList(it)
+          SurroundingTextMessage.fromList(it)
         }
       }
       144.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          SystemColorsMessage.fromList(it)
+          ClipMessage.fromList(it)
         }
       }
       145.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          RectMessage.fromList(it)
+          WindowMetricsMessage.fromList(it)
         }
       }
       146.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          WindowLayoutMessage.fromList(it)
+          SystemColorsMessage.fromList(it)
         }
       }
       147.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          FeedbackConfigMessage.fromList(it)
+          RectMessage.fromList(it)
         }
       }
       148.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          SecureBlobInfo.fromList(it)
+          WindowLayoutMessage.fromList(it)
         }
       }
       149.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          AppInfoMessage.fromList(it)
+          FeedbackConfigMessage.fromList(it)
         }
       }
       150.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          PackInfoMessage.fromList(it)
+          SecureBlobInfo.fromList(it)
         }
       }
       151.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          PackCheckMessage.fromList(it)
+          AppInfoMessage.fromList(it)
         }
       }
       152.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          PackStorageMessage.fromList(it)
+          PackInfoMessage.fromList(it)
         }
       }
       153.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          PackOfferMessage.fromList(it)
+          PackCheckMessage.fromList(it)
         }
       }
       154.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          VoiceRequestMessage.fromList(it)
+          PackStorageMessage.fromList(it)
         }
       }
       155.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          VoiceEventMessage.fromList(it)
+          PackOfferMessage.fromList(it)
         }
       }
       156.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ImageRequestMessage.fromList(it)
+          VoiceRequestMessage.fromList(it)
         }
       }
       157.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          VoiceEventMessage.fromList(it)
+        }
+      }
+      158.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          WriterInfoMessage.fromList(it)
+        }
+      }
+      159.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          WriterRequestMessage.fromList(it)
+        }
+      }
+      160.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          WriterResultMessage.fromList(it)
+        }
+      }
+      161.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          ImageRequestMessage.fromList(it)
+        }
+      }
+      162.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           ImageEventMessage.fromList(it)
         }
@@ -1605,88 +1858,108 @@ private open class MessagesPigeonCodec : StandardMessageCodec() {
         stream.write(136)
         writeValue(stream, value.raw.toLong())
       }
-      is ImageStartStatus -> {
+      is WriterAvailability -> {
         stream.write(137)
         writeValue(stream, value.raw.toLong())
       }
-      is ImageEventKind -> {
+      is ImageStartStatus -> {
         stream.write(138)
         writeValue(stream, value.raw.toLong())
       }
-      is EditorInfoMessage -> {
+      is ImageInsertStatus -> {
         stream.write(139)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw.toLong())
       }
-      is SelectionMessage -> {
+      is ImageEventKind -> {
         stream.write(140)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw.toLong())
       }
-      is SurroundingTextMessage -> {
+      is EditorInfoMessage -> {
         stream.write(141)
         writeValue(stream, value.toList())
       }
-      is ClipMessage -> {
+      is SelectionMessage -> {
         stream.write(142)
         writeValue(stream, value.toList())
       }
-      is WindowMetricsMessage -> {
+      is SurroundingTextMessage -> {
         stream.write(143)
         writeValue(stream, value.toList())
       }
-      is SystemColorsMessage -> {
+      is ClipMessage -> {
         stream.write(144)
         writeValue(stream, value.toList())
       }
-      is RectMessage -> {
+      is WindowMetricsMessage -> {
         stream.write(145)
         writeValue(stream, value.toList())
       }
-      is WindowLayoutMessage -> {
+      is SystemColorsMessage -> {
         stream.write(146)
         writeValue(stream, value.toList())
       }
-      is FeedbackConfigMessage -> {
+      is RectMessage -> {
         stream.write(147)
         writeValue(stream, value.toList())
       }
-      is SecureBlobInfo -> {
+      is WindowLayoutMessage -> {
         stream.write(148)
         writeValue(stream, value.toList())
       }
-      is AppInfoMessage -> {
+      is FeedbackConfigMessage -> {
         stream.write(149)
         writeValue(stream, value.toList())
       }
-      is PackInfoMessage -> {
+      is SecureBlobInfo -> {
         stream.write(150)
         writeValue(stream, value.toList())
       }
-      is PackCheckMessage -> {
+      is AppInfoMessage -> {
         stream.write(151)
         writeValue(stream, value.toList())
       }
-      is PackStorageMessage -> {
+      is PackInfoMessage -> {
         stream.write(152)
         writeValue(stream, value.toList())
       }
-      is PackOfferMessage -> {
+      is PackCheckMessage -> {
         stream.write(153)
         writeValue(stream, value.toList())
       }
-      is VoiceRequestMessage -> {
+      is PackStorageMessage -> {
         stream.write(154)
         writeValue(stream, value.toList())
       }
-      is VoiceEventMessage -> {
+      is PackOfferMessage -> {
         stream.write(155)
         writeValue(stream, value.toList())
       }
-      is ImageRequestMessage -> {
+      is VoiceRequestMessage -> {
         stream.write(156)
         writeValue(stream, value.toList())
       }
-      is ImageEventMessage -> {
+      is VoiceEventMessage -> {
         stream.write(157)
+        writeValue(stream, value.toList())
+      }
+      is WriterInfoMessage -> {
+        stream.write(158)
+        writeValue(stream, value.toList())
+      }
+      is WriterRequestMessage -> {
+        stream.write(159)
+        writeValue(stream, value.toList())
+      }
+      is WriterResultMessage -> {
+        stream.write(160)
+        writeValue(stream, value.toList())
+      }
+      is ImageRequestMessage -> {
+        stream.write(161)
+        writeValue(stream, value.toList())
+      }
+      is ImageEventMessage -> {
+        stream.write(162)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -1762,6 +2035,25 @@ interface ImeHostApi {
   suspend fun makeImage(request: ImageRequestMessage): ImageStartStatus
   /** Asks the helper to stop the picture being made: a `cancelled` event follows. Does nothing when idle. */
   fun stopImage()
+  /** Inserts the picture at [path] (a PNG made by makeImage) into the focused field through a content URI. */
+  fun insertImage(path: String): ImageInsertStatus
+  /** Saves a copy to Pictures/BooBoard (MediaStore). Returns false on failure. */
+  fun saveImage(path: String): Boolean
+  /** Opens the system share sheet for the picture. */
+  fun shareImage(path: String)
+  /** Opens https://booboard.com/report in the browser (BooBoard itself stays offline; nothing is attached). */
+  fun openImageReportPage()
+  /** Whether writing help can run, and the installed pack's prompt format. Cheap; call when the strip opens. */
+  fun writerInfo(): WriterInfoMessage
+  /**
+   * Runs one generation in the helper (loading the model first if needed). One at a time: a second call while
+   * one runs returns status 'busy'. Text never leaves the phone and is never logged or stored.
+   */
+  suspend fun writerGenerate(request: WriterRequestMessage): WriterResultMessage
+  /** Stops the running generation; its writerGenerate returns status 'stopped'. Does nothing when idle. */
+  fun writerStop()
+  /** The strip closed: the helper may free the model now. (It also frees it by itself after 2 minutes idle.) */
+  fun writerRelease()
   /**
    * Translates on the device. Throws code `no_pack` when no installed pack covers [from] -> [to],
    * `failed` otherwise. Never logs [text].
@@ -2454,6 +2746,140 @@ interface ImeHostApi {
           channel.setMessageHandler { _, reply ->
             val wrapped: List<Any?> = try {
               api.stopImage()
+              listOf(null)
+            } catch (exception: Throwable) {
+              MessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.booboard.ImeHostApi.insertImage$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val pathArg = args[0] as String
+            val wrapped: List<Any?> = try {
+              listOf(api.insertImage(pathArg))
+            } catch (exception: Throwable) {
+              MessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.booboard.ImeHostApi.saveImage$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val pathArg = args[0] as String
+            val wrapped: List<Any?> = try {
+              listOf(api.saveImage(pathArg))
+            } catch (exception: Throwable) {
+              MessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.booboard.ImeHostApi.shareImage$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val pathArg = args[0] as String
+            val wrapped: List<Any?> = try {
+              api.shareImage(pathArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              MessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.booboard.ImeHostApi.openImageReportPage$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              api.openImageReportPage()
+              listOf(null)
+            } catch (exception: Throwable) {
+              MessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.booboard.ImeHostApi.writerInfo$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              listOf(api.writerInfo())
+            } catch (exception: Throwable) {
+              MessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.booboard.ImeHostApi.writerGenerate$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val requestArg = args[0] as WriterRequestMessage
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.writerGenerate(requestArg))
+              } catch (exception: Throwable) {
+                MessagesPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.booboard.ImeHostApi.writerStop$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              api.writerStop()
+              listOf(null)
+            } catch (exception: Throwable) {
+              MessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.booboard.ImeHostApi.writerRelease$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              api.writerRelease()
               listOf(null)
             } catch (exception: Throwable) {
               MessagesPigeonUtils.wrapError(exception)

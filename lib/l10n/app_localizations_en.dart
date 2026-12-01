@@ -614,6 +614,22 @@ class AppLocalizationsEn extends AppLocalizations {
       'No browser can open the link. Copy the release page link instead.';
 
   @override
+  String get packsDownloadedHint => 'Downloaded? Tap Import to install it.';
+
+  @override
+  String get packsDownloadedWhy =>
+      'BooBoard can\'t install it by itself: it has no internet, so your browser downloads it and you import it here.';
+
+  @override
+  String get packsImportButton => 'Import';
+
+  @override
+  String get packsDownloadAgain => 'Download again';
+
+  @override
+  String get packsHideHint => 'Hide this hint';
+
+  @override
   String get packsImportCheckedBody =>
       'Pick the downloaded .boopack file. It is checked on this phone, then installed.';
 

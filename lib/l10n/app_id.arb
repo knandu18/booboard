@@ -396,6 +396,26 @@
   "@packsNoBrowser": {
     "x-review": true
   },
+  "packsDownloadedHint": "Sudah diunduh? Ketuk Impor untuk memasangnya.",
+  "@packsDownloadedHint": {
+    "x-review": true
+  },
+  "packsDownloadedWhy": "BooBoard tidak bisa memasangnya sendiri: aplikasi ini tidak punya internet. Browser Anda mengunduhnya dan Anda mengimpornya di sini.",
+  "@packsDownloadedWhy": {
+    "x-review": true
+  },
+  "packsImportButton": "Impor",
+  "@packsImportButton": {
+    "x-review": true
+  },
+  "packsDownloadAgain": "Unduh lagi",
+  "@packsDownloadAgain": {
+    "x-review": true
+  },
+  "packsHideHint": "Sembunyikan petunjuk ini",
+  "@packsHideHint": {
+    "x-review": true
+  },
   "packsImportCheckedBody": "Pilih file .boopack yang diunduh. File diperiksa di ponsel ini, lalu dipasang.",
   "@packsImportCheckedBody": {
     "x-review": true

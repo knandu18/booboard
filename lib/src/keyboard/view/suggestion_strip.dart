@@ -5,8 +5,10 @@
 // for no suggestions) show the toolbar with every tool working (2026-11-26, no "Private field" chip).
 // A button at the leading edge swaps
 // suggestions for the toolbar at any time; typing brings the suggestions back.
-// Toolbar (2026-11-26): emoji, clipboard, mic, translate, images, themes, settings. Text editing and
-// keyboard modes moved to the tools menu: long-press the Settings gear.
+// Toolbar (2026-11-26): emoji, clipboard, mic, translate, images, writing help (sparkles), themes, settings.
+// Text editing and keyboard modes moved to the tools menu: long-press the Settings gear.
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show Icons;
@@ -73,6 +75,10 @@ class _SuggestionStripState extends State<SuggestionStrip> {
   /// The user asked for the toolbar with the leading button; cleared when typing starts.
   bool _toolbarForced = false;
 
+  /// The note "Off in password fields" is showing in place of the toolbar (after a tap on the greyed-out button).
+  bool _writerNote = false;
+  Timer? _writerNoteTimer;
+
   KeyboardThemeData get theme => widget.theme;
   KeyboardHooks get hooks => widget.hooks;
   ValueListenable<SuggestionBarState> get bar => widget.bar;
@@ -91,11 +97,15 @@ class _SuggestionStripState extends State<SuggestionStrip> {
       old.bar.removeListener(_onBar);
       bar.addListener(_onBar);
     }
-    if (old.field != widget.field) _toolbarForced = false;
+    if (old.field != widget.field) {
+      _toolbarForced = false;
+      _writerNote = false;
+    }
   }
 
   @override
   void dispose() {
+    _writerNoteTimer?.cancel();
     bar.removeListener(_onBar);
     super.dispose();
   }
@@ -127,14 +137,19 @@ class _SuggestionStripState extends State<SuggestionStrip> {
         builder: (context, _) {
           if (_toolbarForced) return _withToggle(_toolbar(), showingToolbar: true);
           final state = bar.value;
+          final all = c?.value ?? const <StripChip>[];
+          final lead = _leadingChip(all);
+          final plain = _plainChips(all);
           // Chips (recent copy, undo) beat next-word predictions, never a word being typed or swiped.
           final typing = state.isComposing || state.fromSwipe || state.autoCorrection != null;
-          if (!typing && c != null && c.value.isNotEmpty) {
-            return _withToggle(_chipRow(c.value.take(3).toList()), showingToolbar: false);
+          if (!typing && plain.isNotEmpty) {
+            return _withToggle(_withLeading(lead, _chipRow(plain.take(3).toList())), showingToolbar: false);
           }
           final slots = arrangeSlots(state);
-          if (slots.every((s) => s == null)) return _withToggle(_toolbar(), showingToolbar: true, canReturn: false);
-          return _withToggle(_slots(state, slots), showingToolbar: false);
+          if (slots.every((s) => s == null)) {
+            return _withToggle(_withLeading(lead, _toolbar()), showingToolbar: true, canReturn: false);
+          }
+          return _withToggle(_withLeading(lead, _slots(state, slots)), showingToolbar: false);
         },
       );
     } else {
@@ -238,65 +253,115 @@ class _SuggestionStripState extends State<SuggestionStrip> {
     if (c == null) return _toolbar();
     return ValueListenableBuilder<List<StripChip>>(
       valueListenable: c,
-      builder: (context, list, _) => list.isEmpty ? _toolbar() : _chipRow(list.take(3).toList()),
+      builder: (context, all, _) {
+        final plain = _plainChips(all);
+        return _withLeading(_leadingChip(all), plain.isEmpty ? _toolbar() : _chipRow(plain.take(3).toList()));
+      },
     );
   }
+
+  /// The chip that sits in front of the suggestions or the toolbar (writing help's "Undo fix"), if any.
+  static StripChip? _leadingChip(List<StripChip> all) {
+    for (final c in all) {
+      if (c.leading) return c;
+    }
+    return null;
+  }
+
+  static List<StripChip> _plainChips(List<StripChip> all) => [
+    for (final c in all)
+      if (!c.leading) c,
+  ];
+
+  /// [child] after the leading chip, when there is one.
+  Widget _withLeading(StripChip? lead, Widget child) {
+    if (lead == null) return child;
+    return Row(
+      children: [
+        Padding(padding: const EdgeInsets.only(left: 6, right: 2), child: _chip(lead)),
+        Expanded(child: child),
+      ],
+    );
+  }
+
+  Widget _chip(StripChip chip) => Semantics(
+    button: true,
+    label: chip.semanticLabel ?? chip.label,
+    excludeSemantics: true,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: chip.onTap,
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: theme.suggestionHighlightFill, borderRadius: BorderRadius.circular(16)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (chip.icon != null) ...[
+                Icon(chip.icon, size: 16, color: theme.suggestionHighlightText),
+                const SizedBox(width: 6),
+              ],
+              Flexible(
+                child: Text(
+                  chip.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _style(theme.suggestionHighlightText).copyWith(fontSize: 14),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 
   Widget _chipRow(List<StripChip> list) => Row(
     mainAxisAlignment: MainAxisAlignment.center,
     children: [
       for (final chip in list)
         Flexible(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Semantics(
-              button: true,
-              label: chip.semanticLabel ?? chip.label,
-              excludeSemantics: true,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: chip.onTap,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: theme.suggestionHighlightFill,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (chip.icon != null) ...[
-                          Icon(chip.icon, size: 16, color: theme.suggestionHighlightText),
-                          const SizedBox(width: 6),
-                        ],
-                        Flexible(
-                          child: Text(
-                            chip.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: _style(theme.suggestionHighlightText).copyWith(fontSize: 14),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
+          child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: _chip(chip)),
         ),
     ],
   );
 
   Widget _toolbar() {
-    final available = hooks.voiceAvailable;
-    if (available == null) return _toolbarRow(showMic: true);
-    return ValueListenableBuilder<bool>(
-      valueListenable: available,
-      builder: (context, showMic, _) => _toolbarRow(showMic: showMic),
+    if (_writerNote) return _writerOffNote();
+    final voice = hooks.voiceAvailable;
+    final writer = hooks.writerAvailable;
+    if (voice == null && writer == null) return _toolbarRow(showMic: true, showWriter: true);
+    return ListenableBuilder(
+      listenable: Listenable.merge([?voice, ?writer]),
+      builder: (context, _) => _toolbarRow(showMic: voice?.value ?? true, showWriter: writer?.value ?? true),
     );
   }
+
+  /// Tapping the greyed-out writing help button in a password field says why, for a moment.
+  void _showWriterNote() {
+    _writerNoteTimer?.cancel();
+    setState(() => _writerNote = true);
+    _writerNoteTimer = Timer(const Duration(milliseconds: 2200), () {
+      if (mounted) setState(() => _writerNote = false);
+    });
+  }
+
+  Widget _writerOffNote() => Semantics(
+    liveRegion: true,
+    label: 'Writing help is off in password fields',
+    excludeSemantics: true,
+    child: Center(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.lock_outline, size: 16, color: theme.toolbarIcon),
+          const SizedBox(width: 6),
+          Text('Off in password fields', maxLines: 1, style: _style(theme.suggestionText).copyWith(fontSize: 14)),
+        ],
+      ),
+    ),
+  );
 
   /// Text editing, keyboard modes and settings: shown when the Settings gear is long-pressed.
   List<ToolMenuItem> _menuItems() => [
@@ -307,7 +372,7 @@ class _SuggestionStripState extends State<SuggestionStrip> {
     ToolMenuItem(icon: Icons.settings_outlined, label: 'BooBoard settings', onTap: widget.onOpenSettings),
   ];
 
-  Widget _toolbarRow({required bool showMic}) {
+  Widget _toolbarRow({required bool showMic, bool showWriter = true}) {
     Widget button(
       IconData icon,
       String label,
@@ -315,6 +380,8 @@ class _SuggestionStripState extends State<SuggestionStrip> {
       VoidCallback? onLongPress,
       String? longPressHint,
       bool dot = false,
+      bool dim = false,
+      bool lock = false,
     }) => Expanded(
       child: Semantics(
         button: true,
@@ -332,8 +399,14 @@ class _SuggestionStripState extends State<SuggestionStrip> {
                 Icon(
                   icon,
                   size: 22,
-                  color: onTap == null ? theme.toolbarIcon.withValues(alpha: 0.5) : theme.toolbarIcon,
+                  color: onTap == null || dim ? theme.toolbarIcon.withValues(alpha: 0.5) : theme.toolbarIcon,
                 ),
+                if (lock)
+                  Positioned(
+                    bottom: -3,
+                    right: -5,
+                    child: Icon(Icons.lock, size: 11, color: theme.toolbarIcon.withValues(alpha: 0.8)),
+                  ),
                 if (dot)
                   Positioned(
                     top: -1,
@@ -358,6 +431,11 @@ class _SuggestionStripState extends State<SuggestionStrip> {
         if (hooks.onVoice != null && showMic) button(Icons.mic_none, 'Voice typing', hooks.onVoice),
         if (hooks.onTranslate != null) button(Icons.translate, 'Translate', hooks.onTranslate),
         if (hooks.onImages != null) button(Icons.image_outlined, 'Create images', hooks.onImages, dot: true),
+        if (hooks.onWriter != null && showWriter)
+          if (widget.field.isPassword)
+            button(Icons.auto_awesome, 'Writing help, off in password fields', _showWriterNote, dim: true, lock: true)
+          else
+            button(Icons.auto_awesome, 'Writing help', hooks.onWriter, dot: true),
         button(Icons.palette_outlined, 'Themes', hooks.onTheme),
         button(
           Icons.settings_outlined,

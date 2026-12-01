@@ -34,6 +34,7 @@ internal fun InstalledPack.toMessage() = PackInfoMessage(
         PackManifest.KIND_VOICE -> PackKind.VOICE
         PackManifest.KIND_DICTIONARY -> PackKind.DICTIONARY
         PackManifest.KIND_IMAGE -> PackKind.IMAGE
+        PackManifest.KIND_WRITER -> PackKind.WRITER
         else -> PackKind.TRANSLATION
     },
     name = manifest.name,

@@ -210,7 +210,8 @@ class AppInfoMessage {
 
 /// Wave 4 adds `dictionary` (Chinese and Japanese conversion data, read from the pack folder).
 /// Images adds `image` (the picture model, read by the `:images` helper process). New kinds are appended.
-enum PackKind { voice, translation, dictionary, image }
+/// Writing help adds `writer` (a small language model, read by the `:writer` helper process).
+enum PackKind { voice, translation, dictionary, image, writer }
 
 /// An installed, verified model pack (see docs/waves/wave3/COMMON.md, "Pack format").
 class PackInfoMessage {
@@ -318,6 +319,83 @@ class VoiceEventMessage {
   String? errorCode;
 }
 
+/// Whether writing help (the ✨ Fix + finish strip) can run. See [ImeHostApi.writerInfo].
+enum WriterAvailability {
+  /// This build has no writing engine (built without `-P booboardWriter=true`), or this phone's CPU type has none
+  /// (only arm64-v8a and x86_64 do).
+  notBuilt,
+
+  /// The engine is there but no writer pack is installed.
+  noPack,
+
+  /// Ready: a writer pack is installed. The model loads on the first [ImeHostApi.writerGenerate].
+  ready,
+}
+
+/// What the keyboard needs to know to build prompts for the installed writer pack.
+class WriterInfoMessage {
+  WriterInfoMessage({required this.availability, required this.template, required this.bos, required this.modelName});
+
+  WriterAvailability availability;
+
+  /// Prompt format from the pack's writer.json, e.g. 'chatml_nothink' (ChatML with an empty think block).
+  /// Empty when there is no pack.
+  String template;
+
+  /// Text the model needs at the very start of every prompt (e.g. '<s>'), from writer.json; usually empty.
+  String bos;
+
+  /// Shown in settings, e.g. 'Qwen3.5 0.8B'. Empty when there is no pack.
+  String modelName;
+}
+
+/// One generation request for [ImeHostApi.writerGenerate].
+class WriterRequestMessage {
+  WriterRequestMessage({
+    required this.cachePrefix,
+    required this.prompt,
+    required this.maxTokens,
+    required this.temperature,
+    required this.seed,
+    required this.stopAtNewline,
+  });
+
+  /// The fixed start of the prompt (instructions and examples). The helper keeps it evaluated between calls
+  /// while it is the same text, so a call only pays for [prompt]. May be empty.
+  String cachePrefix;
+
+  /// The rest of the prompt, appended to [cachePrefix] (the user's text in the model's chat format).
+  String prompt;
+
+  /// Upper bound on new tokens.
+  int maxTokens;
+
+  /// 0 means greedy (always the most likely token).
+  double temperature;
+
+  /// Random seed for temperature > 0.
+  int seed;
+
+  /// Stop at the first newline in the output (the newline is not returned).
+  bool stopAtNewline;
+}
+
+/// Result of [ImeHostApi.writerGenerate].
+class WriterResultMessage {
+  WriterResultMessage({required this.status, required this.text, required this.millis});
+
+  /// 'ok', 'stopped' (writerStop was called), 'no_pack', 'unsupported', 'load_failed', 'busy' (another request is
+  /// running) or 'failed'.
+  String status;
+
+  /// The generated text only (not the prompt), without end-of-turn tokens. Empty unless status is 'ok' or
+  /// 'stopped' (then it holds what was generated so far).
+  String text;
+
+  /// Time for this call in milliseconds, including a model load if one happened.
+  int millis;
+}
+
 /// Result of [ImeHostApi.makeImage].
 enum ImageStartStatus {
   /// The helper was asked to make the picture; progress and the result arrive via ImeFlutterApi.onImageEvent.
@@ -331,6 +409,18 @@ enum ImageStartStatus {
 
   /// A picture is already being made. One at a time.
   busy,
+}
+
+/// Result of [ImeHostApi.insertImage].
+enum ImageInsertStatus {
+  /// Committed into the focused field with InputConnection.commitContent.
+  inserted,
+
+  /// The focused app does not accept image/png (EditorInfo content MIME types) or refused it; the panel offers Share.
+  notAccepted,
+
+  /// The file is missing, not a picture made by BooBoard (outside cache/images), or another error.
+  failed,
 }
 
 class ImageRequestMessage {
@@ -470,6 +560,34 @@ abstract class ImeHostApi {
 
   /// Asks the helper to stop the picture being made: a `cancelled` event follows. Does nothing when idle.
   void stopImage();
+
+  /// Inserts the picture at [path] (a PNG made by makeImage) into the focused field through a content URI.
+  ImageInsertStatus insertImage(String path);
+
+  /// Saves a copy to Pictures/BooBoard (MediaStore). Returns false on failure.
+  bool saveImage(String path);
+
+  /// Opens the system share sheet for the picture.
+  void shareImage(String path);
+
+  /// Opens https://booboard.com/report in the browser (BooBoard itself stays offline; nothing is attached).
+  void openImageReportPage();
+
+  // Writing help (✨ Fix + finish, a small language model in the `:writer` helper process) ---------------------
+
+  /// Whether writing help can run, and the installed pack's prompt format. Cheap; call when the strip opens.
+  WriterInfoMessage writerInfo();
+
+  /// Runs one generation in the helper (loading the model first if needed). One at a time: a second call while
+  /// one runs returns status 'busy'. Text never leaves the phone and is never logged or stored.
+  @async
+  WriterResultMessage writerGenerate(WriterRequestMessage request);
+
+  /// Stops the running generation; its writerGenerate returns status 'stopped'. Does nothing when idle.
+  void writerStop();
+
+  /// The strip closed: the helper may free the model now. (It also frees it by itself after 2 minutes idle.)
+  void writerRelease();
 
   // Translation (Wave 3-T) --------------------------------------------------
 

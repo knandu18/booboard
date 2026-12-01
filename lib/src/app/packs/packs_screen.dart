@@ -12,8 +12,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../bridge/messages.g.dart';
 import '../../core/data_sections.dart';
+import '../../features/writer/writer_strings.dart';
 import '../../packs/pack_catalog.dart';
 import '../../packs/pack_maintenance.dart';
+import '../../settings/booboard_settings.dart';
 import '../app_services.dart';
 import '../common/settings_widgets.dart';
 import '../privacy/privacy_format.dart';
@@ -124,6 +126,7 @@ class _PacksScreenState extends State<PacksScreen> {
   /// Store and storage details are optional: when they fail, the page still shows the installed packs.
   Future<_PackPage> _readPage() async {
     final packs = await _services!.platform.listPacks();
+    await _forgetInstalled({for (final p in packs) p.id});
     _maintenance =
         widget.maintenance ?? await _optional(() => BridgePackMaintenance.load(_services!.app), _maintenance);
     final offers = await _optional(_maintenance.offers, const <PackOffer>[]);
@@ -131,6 +134,24 @@ class _PacksScreenState extends State<PacksScreen> {
     final page = _PackPage(packs, offers, storage);
     WidgetsBinding.instance.addPostFrameCallback((_) => _followDeliveries(page));
     return page;
+  }
+
+  /// A pack that is installed (through this screen's Import, the general Import, or Play) is no longer
+  /// "downloaded but not installed": drop it from the saved reminders. Other packs keep theirs.
+  Future<void> _forgetInstalled(Set<String> installedIds) async {
+    final settings = _services!.settings;
+    final done = settings.value.packs.downloaded.where(installedIds.contains).toList();
+    if (done.isEmpty) return;
+    await _optional(() => _setPacks((p) => p.without(done)), null);
+  }
+
+  Future<void> _setPacks(PacksSettings Function(PacksSettings) change) =>
+      _services!.settings.update((s) => s.copyWith(packs: change(s.packs)), sections: const [SettingsSection.packs]);
+
+  /// The user does not want the reminder on this row any more.
+  Future<void> _hideHint(CatalogPack pack) async {
+    await _optional(() => _setPacks((p) => p.without([pack.id])), null);
+    if (mounted) setState(() {});
   }
 
   static Future<T> _optional<T>(Future<T> Function() read, T fallback) async {
@@ -175,10 +196,16 @@ class _PacksScreenState extends State<PacksScreen> {
   /// Hands the pack's release link to the browser. BooBoard itself never connects.
   Future<void> _download(CatalogPack pack) async {
     final l10n = context.l10n;
+    // Remembered before the browser opens: the app is often killed while the user is away, and the saved
+    // file is not installed until they import it.
+    await _optional(() => _setPacks((p) => p.withDownloaded(pack.id)), null);
+    if (mounted) setState(() {});
     try {
       await _services!.app.openPackDownload(pack.fileName);
       _show(l10n.packsDownloadStarted(pack.name));
     } on PlatformException {
+      await _optional(() => _setPacks((p) => p.without([pack.id])), null);
+      if (mounted) setState(() {});
       _show(l10n.packsNoBrowser);
     }
   }
@@ -268,6 +295,7 @@ class _PacksScreenState extends State<PacksScreen> {
         final translation = packs.where((p) => p.kind == PackKind.translation).toList();
         final dictionaries = packs.where((p) => p.kind == PackKind.dictionary).toList();
         final images = packs.where((p) => p.kind == PackKind.image).toList();
+        final writers = packs.where((p) => p.kind == PackKind.writer).toList();
         final total = packs.fold<int>(0, (sum, p) => sum + p.sizeBytes);
         final installedIds = {for (final p in packs) p.id};
         final toGet = [
@@ -281,6 +309,7 @@ class _PacksScreenState extends State<PacksScreen> {
         ];
         final l10n = context.l10n;
         final free = page.storage?.freeBytes;
+        final pending = _services!.settings.value.packs;
         return SettingsPage(
           title: l10n.settingsModelPacks,
           header: Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 8), child: Text(l10n.packsIntro)),
@@ -298,20 +327,24 @@ class _PacksScreenState extends State<PacksScreen> {
                     SettingsTile(icon: Icons.check_circle_outline, title: l10n.packsAllInstalled)
                   else
                     for (final p in downloadable)
-                      SettingsTile(
-                        icon: switch (p.kind) {
-                          PackKind.voice => Icons.mic_none,
-                          PackKind.translation => Icons.translate,
-                          PackKind.dictionary => Icons.menu_book_outlined,
-                          PackKind.image => Icons.image_outlined,
-                        },
-                        title: p.name,
-                        subtitle: l10n.packsDownloadMeta(formatBytes(p.sizeBytes)),
-                        trailing: TextButton(
-                          onPressed: _busy ? null : () => unawaited(_download(p)),
-                          child: Text(l10n.packsDownload),
+                      if (pending.isPending(p.id))
+                        _DownloadedPackTile(
+                          pack: p,
+                          busy: _busy,
+                          onImport: () => unawaited(_import()),
+                          onDownloadAgain: () => unawaited(_download(p)),
+                          onHide: () => unawaited(_hideHint(p)),
+                        )
+                      else
+                        SettingsTile(
+                          icon: packKindIcon(p.kind),
+                          title: p.name,
+                          subtitle: l10n.packsDownloadMeta(formatBytes(p.sizeBytes)),
+                          trailing: TextButton(
+                            onPressed: _busy ? null : () => unawaited(_download(p)),
+                            child: Text(l10n.packsDownload),
+                          ),
                         ),
-                      ),
                   SettingsTile(
                     icon: Icons.link,
                     title: l10n.packsCopyLink,
@@ -392,6 +425,12 @@ class _PacksScreenState extends State<PacksScreen> {
                 title: l10n.homeImages,
                 children: [for (final p in images) _PackTile(pack: p, onDelete: () => _delete(p))],
               ),
+            // Same for writing help (the sparkles button in the keyboard).
+            if (writers.isNotEmpty)
+              SettingsGroup(
+                title: kWriterFeatureName,
+                children: [for (final p in writers) _PackTile(pack: p, onDelete: () => _delete(p))],
+              ),
             SettingsGroup(
               children: [
                 SettingsTile(
@@ -427,12 +466,7 @@ class _PackTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListTile(
-    leading: Icon(switch (pack.kind) {
-      PackKind.voice => Icons.mic_none,
-      PackKind.translation => Icons.translate,
-      PackKind.dictionary => Icons.menu_book_outlined,
-      PackKind.image => Icons.image_outlined,
-    }),
+    leading: SettingsIconCircle(packKindIcon(pack.kind)),
     title: Text(pack.name),
     subtitle: Text(packDescription(pack, context.l10n)),
     contentPadding: const EdgeInsets.only(left: 16, right: 8),
@@ -443,4 +477,70 @@ class _PackTile extends StatelessWidget {
       icon: const Icon(Icons.delete_outline),
     ),
   );
+}
+
+/// One icon per kind of pack, used for every row on this page (drawn in the lime circle).
+IconData packKindIcon(PackKind kind) => switch (kind) {
+  PackKind.voice => Icons.mic_none,
+  PackKind.translation => Icons.translate,
+  PackKind.dictionary => Icons.menu_book_outlined,
+  PackKind.image => Icons.image_outlined,
+  PackKind.writer => Icons.auto_awesome_outlined,
+};
+
+/// A pack whose Download was tapped but that is not installed yet. The browser only saves the file;
+/// BooBoard has no internet and cannot be opened with the file, so the row says to import it, with the
+/// Import button right here (the picker starts in the Downloads folder).
+class _DownloadedPackTile extends StatelessWidget {
+  const _DownloadedPackTile({
+    required this.pack,
+    required this.busy,
+    required this.onImport,
+    required this.onDownloadAgain,
+    required this.onHide,
+  });
+
+  final CatalogPack pack;
+  final bool busy;
+  final VoidCallback onImport;
+  final VoidCallback onDownloadAgain;
+  final VoidCallback onHide;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 4, 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SettingsIconCircle(packKindIcon(pack.kind)),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(pack.name, style: const TextStyle(fontWeight: FontWeight.w500)),
+                const SizedBox(height: 4),
+                Text(l10n.packsDownloadedHint, style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 4),
+                Text(l10n.packsDownloadedWhy, style: text.bodySmall),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    FilledButton(onPressed: busy ? null : onImport, child: Text(l10n.packsImportButton)),
+                    TextButton(onPressed: busy ? null : onDownloadAgain, child: Text(l10n.packsDownloadAgain)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          IconButton(tooltip: l10n.packsHideHint, onPressed: onHide, icon: const Icon(Icons.close)),
+        ],
+      ),
+    );
+  }
 }

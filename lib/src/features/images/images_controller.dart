@@ -2,7 +2,7 @@
 //
 // Images: the state of one picture being made. It asks the Kotlin side (makeImage / stopImage) and follows the
 // events of the `:images` helper process. The prompt only goes to makeImage; it is never logged or stored here.
-// Phase 2 builds the real panel on this; for now a debug-only button in the panel uses it.
+// The Images panel (images_flow.dart) is built on this.
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -94,6 +94,12 @@ class ImagesController extends ChangeNotifier {
     } on Object {
       if (!_disposed && isMaking) _set(const ImagesFailed('failed'));
     }
+  }
+
+  /// Back to idle after a finished or failed picture (the panel's "edit your words"). Does nothing while making.
+  void reset() {
+    if (_disposed || isMaking) return;
+    _set(const ImagesIdle());
   }
 
   /// Asks for the picture being made to stop; the state returns to idle when the helper confirms.

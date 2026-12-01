@@ -97,6 +97,7 @@ class StripChip {
     this.semanticLabel,
     this.priority = 0,
     this.expiresAfter,
+    this.leading = false,
   });
 
   /// Replaces an existing chip with the same id ('clipboard.recent', 'editing.undo_delete', ...).
@@ -111,6 +112,10 @@ class StripChip {
 
   /// Removed automatically after this long (for example 60 s for a recent copy).
   final Duration? expiresAfter;
+
+  /// Sits at the leading edge of the strip, in front of the suggestions or the toolbar, instead of replacing them
+  /// (the "Undo fix" chip of writing help). Several leading chips are not supported: the first one shows.
+  final bool leading;
 }
 
 // ---------------------------------------------------------------------------

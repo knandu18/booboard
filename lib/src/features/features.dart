@@ -22,7 +22,9 @@ import 'emoji/emoji_panel.dart';
 import 'emoji/emoji_repository.dart';
 import 'emoji/emoji_store.dart';
 import 'emoji/emoji_suggestions.dart';
+import 'images/images_flow.dart' show ImagesMemory;
 import 'images/images_panel.dart';
+import 'writer/writer_feature.dart';
 
 /// Emoji, clipboard and editing panels, emoji suggestions and clipboard chips.
 KeyboardFeature createPanelsFeature({EmojiRepository? emojiRepository}) => _PanelsFeature(emojiRepository);
@@ -36,6 +38,7 @@ class _PanelsFeature extends KeyboardFeature {
   EmojiServices? _emoji;
   ClipboardStore? _clipboard;
   SelectionChips? _selection;
+  WriterTools? _writer;
   StreamSubscription<ClipMessage>? _clipSub;
   StreamSubscription<List<String>>? _dataSub;
 
@@ -79,14 +82,22 @@ class _PanelsFeature extends KeyboardFeature {
     );
     session.input.decorators.add(suggestions.decorator);
 
+    // The last Images prompt, kept in memory for this keyboard session only.
+    final imagesMemory = ImagesMemory();
     _selection = SelectionChips(session)..attach();
     _dataSub = services.events.settingsChanged.listen(_onDataChanged);
+
+    // Writing help (the sparkles button): the button only shows when this build and phone can run it.
+    final writer = WriterTools(session);
+    _writer = writer;
 
     return KeyboardHooks(
       onEmoji: () => session.openPanel(EmojiPanel(emoji)),
       onClipboard: () => session.openPanel(ClipboardPanel(session: session, store: clipboard)),
       onEditing: () => session.openPanel(EditingPanel(session)),
-      onImages: () => session.openPanel(ImagesPanel()),
+      onImages: () => openImagesPanel(session, memory: imagesMemory),
+      onWriter: writer.open,
+      writerAvailable: writer.available,
     );
   }
 
@@ -101,6 +112,7 @@ class _PanelsFeature extends KeyboardFeature {
     unawaited(_clipSub?.cancel());
     unawaited(_dataSub?.cancel());
     _selection?.detach();
+    _writer?.dispose();
     _emoji?.store.dispose();
     _clipboard?.dispose();
   }

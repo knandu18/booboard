@@ -25,6 +25,20 @@ val booboardNdkVersion = "28.2.13676358"
 // unsupported and the keyboard shows the coming-soon panel. Adds about 40 MB per ABI when on.
 val booboardImagesEngine = (findProperty("booboardImages") as String?)?.toBoolean() == true
 
+// The writing-help engine (llama.cpp as libbooboard_writer.so) is built only with `-P booboardWriter=true`,
+// independent of the Images engine (both can be on; they share one CMake project). Without it the app reports
+// writing help as unsupported. llama.cpp is not in the repository yet: `-P booboardLlamaDir=<absolute path>` points
+// at a source tree (b10715 / 92cedc8, see third_party/README.md "llama.cpp (writing help)").
+val booboardWriterEngine = (findProperty("booboardWriter") as String?)?.toBoolean() == true
+val booboardLlamaDir = (findProperty("booboardLlamaDir") as String?)?.trim()?.replace('\\', '/') ?: ""
+if (booboardWriterEngine && booboardLlamaDir.isEmpty()) {
+    throw GradleException(
+        "-P booboardWriter=true needs -P booboardLlamaDir=<absolute path of a llama.cpp b10715 source tree> " +
+            "(see third_party/README.md, section \"llama.cpp (writing help)\").",
+    )
+}
+val booboardNativeEngine = booboardImagesEngine || booboardWriterEngine
+
 // -----------------------------------------------------------------------------------------------
 // Release signing. Read from android/key.properties (git-ignored; keys: storeFile, storePassword,
 // keyAlias, keyPassword) or from BOOBOARD_KEYSTORE_PATH, BOOBOARD_KEYSTORE_PASSWORD, BOOBOARD_KEY_ALIAS,
@@ -99,21 +113,27 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
 
-        // Images engine (stable-diffusion.cpp as libbooboard_images.so, source in third_party/, see
-        // third_party/README.md). It is built only for arm64-v8a and x86_64: a 1.7 GB model cannot run on
-        // armeabi-v7a, and the app already ships armeabi-v7a libraries for voice (sherpa-onnx) that must stay.
+        // Native engines: Images (stable-diffusion.cpp as libbooboard_images.so, source in third_party/) and writing
+        // help (llama.cpp as libbooboard_writer.so, source at -P booboardLlamaDir), see third_party/README.md. They
+        // are built only for arm64-v8a and x86_64: a 1.7 GB image model cannot run on armeabi-v7a (nor a language
+        // model usefully), and the app already ships armeabi-v7a libraries for voice (sherpa-onnx) that must stay.
         // That is why this filter is the externalNativeBuild one: ndk.abiFilters would also drop those prebuilt
         // armeabi-v7a libraries from the APK.
-        if (booboardImagesEngine) {
+        if (booboardNativeEngine) {
             externalNativeBuild {
                 cmake {
                     abiFilters += listOf("arm64-v8a", "x86_64")
+                    arguments += listOf(
+                        "-DBOOBOARD_IMAGES=${if (booboardImagesEngine) "ON" else "OFF"}",
+                        "-DBOOBOARD_WRITER=${if (booboardWriterEngine) "ON" else "OFF"}",
+                        "-DBOOBOARD_LLAMA_DIR=$booboardLlamaDir",
+                    )
                 }
             }
         }
     }
 
-    if (booboardImagesEngine) {
+    if (booboardNativeEngine) {
         externalNativeBuild {
             cmake {
                 path = file("src/main/cpp/CMakeLists.txt")

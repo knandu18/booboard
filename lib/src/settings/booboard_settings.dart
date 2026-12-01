@@ -14,6 +14,7 @@ import 'sections/feedback_settings.dart';
 import 'sections/japanese_settings.dart';
 import 'sections/language_settings.dart';
 import 'sections/mode_settings.dart';
+import 'sections/packs_settings.dart';
 import 'sections/privacy_settings.dart';
 import 'sections/swipe_settings.dart';
 import 'sections/translate_settings.dart';
@@ -27,6 +28,7 @@ export 'sections/feedback_settings.dart';
 export 'sections/japanese_settings.dart';
 export 'sections/language_settings.dart';
 export 'sections/mode_settings.dart';
+export 'sections/packs_settings.dart';
 export 'sections/privacy_settings.dart';
 export 'sections/swipe_settings.dart';
 export 'sections/translate_settings.dart';
@@ -47,6 +49,7 @@ abstract final class SettingsSection {
   static const translate = 'translate';
   static const chinese = 'chinese';
   static const japanese = 'japanese';
+  static const packs = 'packs';
   static const all = [
     typing,
     swipe,
@@ -60,6 +63,7 @@ abstract final class SettingsSection {
     translate,
     chinese,
     japanese,
+    packs,
   ];
 }
 
@@ -78,6 +82,7 @@ class BooBoardSettings {
     this.translate = const TranslateSettings(),
     this.chinese = const ChineseSettings(),
     this.japanese = const JapaneseSettings(),
+    this.packs = const PacksSettings(),
   });
 
   factory BooBoardSettings.fromJson(Json j) => BooBoardSettings(
@@ -93,6 +98,7 @@ class BooBoardSettings {
     translate: TranslateSettings.fromJson(jObject(j, SettingsSection.translate)),
     chinese: ChineseSettings.fromJson(jObject(j, SettingsSection.chinese)),
     japanese: JapaneseSettings.fromJson(jObject(j, SettingsSection.japanese)),
+    packs: PacksSettings.fromJson(jObject(j, SettingsSection.packs)),
   );
 
   static const int schemaVersion = 1;
@@ -114,6 +120,9 @@ class BooBoardSettings {
   /// Wave 4-B.
   final JapaneseSettings japanese;
 
+  /// Model packs reminders (settings app only).
+  final PacksSettings packs;
+
   Json toJson() => {
     'schemaVersion': schemaVersion,
     SettingsSection.typing: typing.toJson(),
@@ -128,6 +137,7 @@ class BooBoardSettings {
     SettingsSection.translate: translate.toJson(),
     SettingsSection.chinese: chinese.toJson(),
     SettingsSection.japanese: japanese.toJson(),
+    SettingsSection.packs: packs.toJson(),
   };
 
   BooBoardSettings copyWith({
@@ -143,6 +153,7 @@ class BooBoardSettings {
     TranslateSettings? translate,
     ChineseSettings? chinese,
     JapaneseSettings? japanese,
+    PacksSettings? packs,
   }) => BooBoardSettings(
     typing: typing ?? this.typing,
     swipe: swipe ?? this.swipe,
@@ -156,5 +167,6 @@ class BooBoardSettings {
     translate: translate ?? this.translate,
     chinese: chinese ?? this.chinese,
     japanese: japanese ?? this.japanese,
+    packs: packs ?? this.packs,
   );
 }

@@ -34,6 +34,9 @@ data class PackManifest(
 
         /** Images: the picture model (GGUF) and its fast decoder, read by the `:images` helper process. */
         const val KIND_IMAGE = "image"
+
+        /** Writing help: a small language model (GGUF) read by the `:writer` helper process. */
+        const val KIND_WRITER = "writer"
         private const val MAX_FILES = 64
         private val PATH_RE = Regex("[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*")
         private val HEX_RE = Regex("[0-9a-f]{64}")
@@ -67,7 +70,9 @@ data class PackManifest(
     private fun validate() {
         fun fail(what: String): Nothing = throw PackException("bad_format", what)
         if (!PackStore.ID_RE.matches(id)) fail("id")
-        if (kind != KIND_VOICE && kind != KIND_TRANSLATION && kind != KIND_DICTIONARY && kind != KIND_IMAGE) fail("kind")
+        if (kind != KIND_VOICE && kind != KIND_TRANSLATION && kind != KIND_DICTIONARY && kind != KIND_IMAGE &&
+            kind != KIND_WRITER
+        ) fail("kind")
         if (version < 1) fail("version")
         if (languages.isEmpty() || languages.any { !LANG_RE.matches(it) }) fail("languages")
         if (kind == KIND_TRANSLATION && languages.size != 2) fail("translation languages")

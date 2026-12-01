@@ -1182,6 +1182,36 @@ abstract class AppLocalizations {
   /// **'No browser can open the link. Copy the release page link instead.'**
   String get packsNoBrowser;
 
+  /// Packs: shown on a pack row after Download was tapped; tells the user the file still has to be imported.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloaded? Tap Import to install it.'**
+  String get packsDownloadedHint;
+
+  /// Packs: explains why the user has to import the downloaded file.
+  ///
+  /// In en, this message translates to:
+  /// **'BooBoard can\'t install it by itself: it has no internet, so your browser downloads it and you import it here.'**
+  String get packsDownloadedWhy;
+
+  /// Packs: button on a pack row that opens the file picker to import the downloaded pack.
+  ///
+  /// In en, this message translates to:
+  /// **'Import'**
+  String get packsImportButton;
+
+  /// Packs: small button on a downloaded-but-not-installed pack row that opens the browser download again.
+  ///
+  /// In en, this message translates to:
+  /// **'Download again'**
+  String get packsDownloadAgain;
+
+  /// Packs: tooltip of the close button on the downloaded-pack hint.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide this hint'**
+  String get packsHideHint;
+
   /// Subtitle of the import tile.
   ///
   /// In en, this message translates to:

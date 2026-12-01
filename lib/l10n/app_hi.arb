@@ -873,6 +873,26 @@
   "@packsNoBrowser": {
     "x-review": true
   },
+  "packsDownloadedHint": "डाउनलोड हो गया? इंस्टॉल करने के लिए इंपोर्ट पर टैप करें।",
+  "@packsDownloadedHint": {
+    "x-review": true
+  },
+  "packsDownloadedWhy": "BooBoard इसे खुद इंस्टॉल नहीं कर सकता: उसके पास इंटरनेट नहीं है। आपका ब्राउज़र इसे डाउनलोड करता है और आप इसे यहाँ इंपोर्ट करते हैं।",
+  "@packsDownloadedWhy": {
+    "x-review": true
+  },
+  "packsImportButton": "इंपोर्ट करें",
+  "@packsImportButton": {
+    "x-review": true
+  },
+  "packsDownloadAgain": "फिर से डाउनलोड करें",
+  "@packsDownloadAgain": {
+    "x-review": true
+  },
+  "packsHideHint": "यह संकेत छिपाएँ",
+  "@packsHideHint": {
+    "x-review": true
+  },
   "packsImportCheckedBody": "डाउनलोड की गई .boopack फ़ाइल चुनें। इसे इसी फ़ोन पर जाँचा जाता है, फिर इंस्टॉल किया जाता है।",
   "@packsImportCheckedBody": {
     "x-review": true

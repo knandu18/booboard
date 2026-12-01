@@ -623,6 +623,22 @@ class AppLocalizationsPt extends AppLocalizations {
       'Nenhum navegador pode abrir o link. Copie o link da página de publicações.';
 
   @override
+  String get packsDownloadedHint => 'Baixou? Toque em Importar para instalar.';
+
+  @override
+  String get packsDownloadedWhy =>
+      'O BooBoard não consegue instalar sozinho: ele não tem internet. Seu navegador baixa o arquivo e você o importa aqui.';
+
+  @override
+  String get packsImportButton => 'Importar';
+
+  @override
+  String get packsDownloadAgain => 'Baixar de novo';
+
+  @override
+  String get packsHideHint => 'Ocultar esta dica';
+
+  @override
   String get packsImportCheckedBody =>
       'Escolha o arquivo .boopack baixado. Ele é verificado neste celular e depois instalado.';
 

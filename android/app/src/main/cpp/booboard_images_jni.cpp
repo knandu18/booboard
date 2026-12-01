@@ -17,6 +17,8 @@
 #include <set>
 #include <string>
 
+#include <sys/stat.h>
+
 #include "stable-diffusion.h"
 
 #define STB_IMAGE_WRITE_STATIC
@@ -266,6 +268,10 @@ bool write_png(const sd_result_t* result, const std::string& path) {
         set_last_error("the engine returned a picture with a bad size");
         return false;
     }
+    // The folder is in the app's cache. When storage is low, Android may delete it (empty) while the picture is
+    // being made, so make it again here. Fails harmlessly if it already exists.
+    const size_t slash = path.find_last_of('/');
+    if (slash != std::string::npos && slash > 0) mkdir(path.substr(0, slash).c_str(), 0700);
     const std::string temp = path + ".tmp";
     if (!stbi_write_png(temp.c_str(), width, height, channels, pixels, width * channels)) {
         set_last_error("could not write the PNG file");

@@ -395,6 +395,26 @@
   "@packsNoBrowser": {
     "x-review": true
   },
+  "packsDownloadedHint": "¿Descargado? Toca Importar para instalarlo.",
+  "@packsDownloadedHint": {
+    "x-review": true
+  },
+  "packsDownloadedWhy": "BooBoard no puede instalarlo por sí solo: no tiene internet. Tu navegador lo descarga y tú lo importas aquí.",
+  "@packsDownloadedWhy": {
+    "x-review": true
+  },
+  "packsImportButton": "Importar",
+  "@packsImportButton": {
+    "x-review": true
+  },
+  "packsDownloadAgain": "Descargar de nuevo",
+  "@packsDownloadAgain": {
+    "x-review": true
+  },
+  "packsHideHint": "Ocultar este aviso",
+  "@packsHideHint": {
+    "x-review": true
+  },
   "packsImportCheckedBody": "Elige el archivo .boopack descargado. Se comprueba en este teléfono y después se instala.",
   "@packsImportCheckedBody": {
     "x-review": true

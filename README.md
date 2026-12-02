@@ -64,7 +64,13 @@ new one on. BooBoard is built so you do not have to take anyone's word for it.
   packs for more languages are coming, and any two languages with packs work together through English.
 - **Chinese and Japanese dictionaries** as packs.
 
-Images (making pictures offline, on your phone) is coming soon. It is not part of this release.
+- **Writing help** (the ✨ button in the tool row): fixes the grammar of the sentence you are typing and suggests a few
+  ways to finish it. A small language model (Qwen3.5 0.8B, Writing help pack, 563 MB) runs on your phone; you see the
+  change word by word and can undo it.
+- **Images**: type a few words and BooBoard makes a picture on your phone (LCM Dreamshaper v7, Images pack, 1.7 GB).
+  It takes a minute or two. Then insert, save or share it.
+
+Writing help and Images need a 64-bit phone (the `arm64-v8a` APK). Like everything else, they work offline.
 
 ### Look
 
@@ -83,7 +89,7 @@ Images (making pictures offline, on your phone) is coming soon. It is not part o
    files are on the [releases page](https://github.com/knandu18/booboard/releases).
 2. Open the file and allow the install.
 3. Open BooBoard. The setup turns the keyboard on in *Settings*, picks your languages and lets you try it.
-4. Want voice, translation or the Chinese and Japanese dictionaries? Get the packs from the releases page. In
+4. Want writing help, images, voice, translation or the Chinese and Japanese dictionaries? Get the packs from the releases page. In
    BooBoard, open *Settings → Voice → Model packs* (or tap **Get** in the keyboard): **Download** opens the pack in your
    browser, **Import** installs the file.
 
@@ -120,12 +126,19 @@ Regenerate the platform contract after editing `pigeons/messages.dart`:
 dart run pigeon --input pigeons/messages.dart
 ```
 
-The upcoming Images engine uses a submodule. The default release build does not need it:
+The Images engine uses a submodule:
 
 ```
 git submodule update --init third_party/stable-diffusion.cpp
 cd third_party/stable-diffusion.cpp
 git submodule update --init ggml
+```
+
+Writing help builds llama.cpp from a local source folder (see [third_party/README.md](third_party/README.md)). The
+published APKs are built with both engines:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tooleleaseuild_release.ps1 -Flavors foss -WithImages -WithWriter -LlamaDir <path to llama.cpp>
 ```
 
 ### How it is built

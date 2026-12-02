@@ -124,6 +124,37 @@ class AppLocalizationsFr extends AppLocalizations {
       'Créez des images à partir de vos mots, directement sur ce téléphone. Comme tout dans BooBoard, cela fonctionnera hors ligne.';
 
   @override
+  String get imagesTitle => 'Créez des *images*';
+
+  @override
+  String get imagesBody =>
+      'Tapez quelques mots et BooBoard crée une image, sur ce téléphone. Rien ne part en ligne.';
+
+  @override
+  String get imagesStep1Title => 'Obtenez le pack Images';
+
+  @override
+  String get imagesStep1Body =>
+      'Dans Packs de modèles, touchez Télécharger, puis Importer. Il fait 1,7 Go.';
+
+  @override
+  String get imagesStep2Title => 'Ouvrez Images dans le clavier';
+
+  @override
+  String get imagesStep2Body =>
+      'Touchez la grille à gauche de la barre de suggestions, puis le bouton image.';
+
+  @override
+  String get imagesStep3Title => 'Décrivez l\'image, touchez « Make »';
+
+  @override
+  String get imagesStep3Body =>
+      'Cela prend une ou deux minutes. Ensuite « Insert », « Save » ou « Share ».';
+
+  @override
+  String get imagesOpenPacks => 'Ouvrir Packs de modèles';
+
+  @override
   String get aboutWebsite => 'Site web';
 
   @override

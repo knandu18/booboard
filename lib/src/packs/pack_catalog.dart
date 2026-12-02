@@ -68,6 +68,21 @@ const List<CatalogPack> kPackCatalog = [
     sizeBytes: 20267770,
     dictionaryLanguage: 'ja',
   ),
+  // Writing help and Images run only on 64-bit phones (arm64 and x86_64 APKs carry the engines).
+  CatalogPack(
+    id: 'writer-qwen35-0-8b',
+    kind: PackKind.writer,
+    name: 'Writing help: fix and finish sentences (Qwen3.5 0.8B; 64-bit phones)',
+    fileName: 'writer-qwen35-0-8b.boopack',
+    sizeBytes: 563048490,
+  ),
+  CatalogPack(
+    id: 'images-lcm-dreamshaper-v7',
+    kind: PackKind.image,
+    name: 'Images: pictures from your words (LCM Dreamshaper v7; 64-bit phones)',
+    fileName: 'images-lcm-dreamshaper-v7.boopack',
+    sizeBytes: 1725390882,
+  ),
 ];
 
 /// The published translation pack for [pairKey] ('en>es'), or null when none is published yet.

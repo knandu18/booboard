@@ -122,6 +122,37 @@ class AppLocalizationsEn extends AppLocalizations {
       'Make pictures from your words, right on this phone. Like everything in BooBoard, it will work offline.';
 
   @override
+  String get imagesTitle => 'Make *pictures*';
+
+  @override
+  String get imagesBody =>
+      'Type a few words and BooBoard makes a picture, right on this phone. Nothing goes online.';
+
+  @override
+  String get imagesStep1Title => 'Get the Images pack';
+
+  @override
+  String get imagesStep1Body =>
+      'In Model packs, tap Download, then Import. It is 1.7 GB.';
+
+  @override
+  String get imagesStep2Title => 'Open Images in the keyboard';
+
+  @override
+  String get imagesStep2Body =>
+      'Tap the grid at the left of the suggestion bar, then the picture button.';
+
+  @override
+  String get imagesStep3Title => 'Type what you want, tap Make';
+
+  @override
+  String get imagesStep3Body =>
+      'It takes a minute or two. Then Insert, Save or Share.';
+
+  @override
+  String get imagesOpenPacks => 'Open Model packs';
+
+  @override
   String get aboutWebsite => 'Website';
 
   @override

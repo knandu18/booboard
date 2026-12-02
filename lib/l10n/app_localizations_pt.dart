@@ -123,6 +123,37 @@ class AppLocalizationsPt extends AppLocalizations {
       'Crie imagens a partir das suas palavras, aqui neste telefone. Como tudo no BooBoard, vai funcionar offline.';
 
   @override
+  String get imagesTitle => 'Crie *imagens*';
+
+  @override
+  String get imagesBody =>
+      'Digite algumas palavras e o BooBoard cria uma imagem aqui no celular. Nada vai para a internet.';
+
+  @override
+  String get imagesStep1Title => 'Pegue o pacote de Imagens';
+
+  @override
+  String get imagesStep1Body =>
+      'Em Pacotes de modelos, toque em Baixar e depois em Importar. Ele tem 1,7 GB.';
+
+  @override
+  String get imagesStep2Title => 'Abra Imagens no teclado';
+
+  @override
+  String get imagesStep2Body =>
+      'Toque na grade à esquerda da barra de sugestões e depois no botão de imagem.';
+
+  @override
+  String get imagesStep3Title => 'Escreva o que quer e toque em “Make”';
+
+  @override
+  String get imagesStep3Body =>
+      'Leva um ou dois minutos. Depois “Insert”, “Save” ou “Share”.';
+
+  @override
+  String get imagesOpenPacks => 'Abrir Pacotes de modelos';
+
+  @override
   String get aboutWebsite => 'Site';
 
   @override

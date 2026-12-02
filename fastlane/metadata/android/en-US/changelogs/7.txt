@@ -1,0 +1,1 @@
+BooBoard 1.9.0: Writing help fixes the grammar of your sentence and suggests endings, and Images makes pictures from your words. Both run only on your phone, with optional packs from Model packs (64-bit phones). Also: the Images panel saves pictures reliably when storage is low, voice packs are found each time the keyboard opens, and a downloaded pack keeps its Import button.

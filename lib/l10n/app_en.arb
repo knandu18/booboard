@@ -144,6 +144,42 @@
   "@imagesSoonBody": {
     "description": "Body of the Images page before the image model ships"
   },
+  "imagesTitle": "Make *pictures*",
+  "@imagesTitle": {
+    "description": "Title of the Images page when pictures can be made. Text between asterisks is set in italic. Max 28 characters"
+  },
+  "imagesBody": "Type a few words and BooBoard makes a picture, right on this phone. Nothing goes online.",
+  "@imagesBody": {
+    "description": "Lead text of the Images page"
+  },
+  "imagesStep1Title": "Get the Images pack",
+  "@imagesStep1Title": {
+    "description": "Images page, step 1 title"
+  },
+  "imagesStep1Body": "In Model packs, tap Download, then Import. It is 1.7 GB.",
+  "@imagesStep1Body": {
+    "description": "Images page, step 1 body (1.7 GB is the pack size)"
+  },
+  "imagesStep2Title": "Open Images in the keyboard",
+  "@imagesStep2Title": {
+    "description": "Images page, step 2 title"
+  },
+  "imagesStep2Body": "Tap the grid at the left of the suggestion bar, then the picture button.",
+  "@imagesStep2Body": {
+    "description": "Images page, step 2 body"
+  },
+  "imagesStep3Title": "Type what you want, tap Make",
+  "@imagesStep3Title": {
+    "description": "Images page, step 3 title ('Make' is the button in the keyboard)"
+  },
+  "imagesStep3Body": "It takes a minute or two. Then Insert, Save or Share.",
+  "@imagesStep3Body": {
+    "description": "Images page, step 3 body (Insert, Save, Share are the buttons in the keyboard)"
+  },
+  "imagesOpenPacks": "Open Model packs",
+  "@imagesOpenPacks": {
+    "description": "Images page button that opens Model packs"
+  },
   "aboutWebsite": "Website",
   "@aboutWebsite": {
     "description": "About page: row title for booboard.com. Max 24 characters"

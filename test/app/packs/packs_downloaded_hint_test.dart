@@ -10,6 +10,7 @@ import 'package:booboard/src/app/app_services.dart';
 import 'package:booboard/src/app/l10n.dart';
 import 'package:booboard/src/app/packs/packs_screen.dart';
 import 'package:booboard/src/bridge/messages.g.dart';
+import 'package:booboard/src/packs/pack_catalog.dart';
 import 'package:booboard/src/core/secure_blob_store.dart';
 import 'package:booboard/src/settings/booboard_settings.dart';
 import 'package:booboard/src/settings/settings_store.dart';
@@ -84,7 +85,7 @@ void main() {
     expect(find.widgetWithText(FilledButton, 'Import'), findsOneWidget);
     expect(find.widgetWithText(TextButton, 'Download again'), findsOneWidget);
     // Only that row changed: the other packs still offer Download.
-    expect(_downloadButton, findsNWidgets(3));
+    expect(_downloadButton, findsNWidgets(kPackCatalog.length - 1));
   });
 
   testWidgets('the hint is still there after the app restarts (a new screen over the same saved state)', (
@@ -123,7 +124,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(_hint), findsNothing);
     expect(store.value.packs.downloaded, isEmpty);
-    expect(_downloadButton, findsNWidgets(4));
+    expect(_downloadButton, findsNWidgets(kPackCatalog.length));
   });
 
   testWidgets('Download again asks the browser again and keeps the hint', (tester) async {

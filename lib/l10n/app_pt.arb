@@ -78,6 +78,15 @@
   "@imagesSoonBody": {
     "x-review": true
   },
+  "imagesTitle": "Crie *imagens*",
+  "imagesBody": "Digite algumas palavras e o BooBoard cria uma imagem aqui no celular. Nada vai para a internet.",
+  "imagesStep1Title": "Pegue o pacote de Imagens",
+  "imagesStep1Body": "Em Pacotes de modelos, toque em Baixar e depois em Importar. Ele tem 1,7 GB.",
+  "imagesStep2Title": "Abra Imagens no teclado",
+  "imagesStep2Body": "Toque na grade à esquerda da barra de sugestões e depois no botão de imagem.",
+  "imagesStep3Title": "Escreva o que quer e toque em “Make”",
+  "imagesStep3Body": "Leva um ou dois minutos. Depois “Insert”, “Save” ou “Share”.",
+  "imagesOpenPacks": "Abrir Pacotes de modelos",
   "aboutWebsite": "Site",
   "@aboutWebsite": {
     "x-review": true

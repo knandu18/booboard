@@ -11,7 +11,7 @@ import 'package:mocktail/mocktail.dart';
 import '../../app/support/app_fakes.dart';
 
 PackInfoMessage _writer() => PackInfoMessage(
-  id: 'writer-qwen3-5-0-8b',
+  id: 'writer-qwen35-0-8b', // the published pack's id, so its Download row is gone once installed
   kind: PackKind.writer,
   name: 'Writing help (Qwen3.5 0.8B)',
   version: 1,

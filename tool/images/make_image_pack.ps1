@@ -14,8 +14,8 @@ param(
   [string]$KeyPath = (Join-Path $env:USERPROFILE '.booboard\keys\pack-dev.pem'),
   [string]$StagingDir = (Join-Path $env:USERPROFILE '.booboard\packs\staging\images-lcm-dreamshaper-v7'),
   [string]$OutPack = (Join-Path $env:USERPROFILE '.booboard\packs\signed\dev-signed\images-lcm-dreamshaper-v7.boopack'),
-  [string]$LicenseFile = '',
-  [string]$UseRulesFile = '',
+  [string]$LicenseFile = (Join-Path $PSScriptRoot 'pack-files/LICENSE.txt'),
+  [string]$UseRulesFile = (Join-Path $PSScriptRoot 'pack-files/USE-RULES.txt'),
   [switch]$KeepIntermediate
 )
 

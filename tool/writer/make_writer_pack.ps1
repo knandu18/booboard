@@ -14,7 +14,7 @@ param(
   [string]$KeyPath = (Join-Path $env:USERPROFILE '.booboard\keys\pack-dev.pem'),
   [string]$StagingDir = (Join-Path $env:USERPROFILE '.booboard\packs\staging\writer-qwen35-0-8b'),
   [string]$OutPack = (Join-Path $env:USERPROFILE '.booboard\packs\signed\dev-signed\writer-qwen35-0-8b.boopack'),
-  [string]$LicenseFile = ''
+  [string]$LicenseFile = (Join-Path $PSScriptRoot 'pack-files/LICENSE.txt')
 )
 
 $ErrorActionPreference = 'Stop'

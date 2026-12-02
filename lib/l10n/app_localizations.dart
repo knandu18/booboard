@@ -324,6 +324,60 @@ abstract class AppLocalizations {
   /// **'Make pictures from your words, right on this phone. Like everything in BooBoard, it will work offline.'**
   String get imagesSoonBody;
 
+  /// Title of the Images page when pictures can be made. Text between asterisks is set in italic. Max 28 characters
+  ///
+  /// In en, this message translates to:
+  /// **'Make *pictures*'**
+  String get imagesTitle;
+
+  /// Lead text of the Images page
+  ///
+  /// In en, this message translates to:
+  /// **'Type a few words and BooBoard makes a picture, right on this phone. Nothing goes online.'**
+  String get imagesBody;
+
+  /// Images page, step 1 title
+  ///
+  /// In en, this message translates to:
+  /// **'Get the Images pack'**
+  String get imagesStep1Title;
+
+  /// Images page, step 1 body (1.7 GB is the pack size)
+  ///
+  /// In en, this message translates to:
+  /// **'In Model packs, tap Download, then Import. It is 1.7 GB.'**
+  String get imagesStep1Body;
+
+  /// Images page, step 2 title
+  ///
+  /// In en, this message translates to:
+  /// **'Open Images in the keyboard'**
+  String get imagesStep2Title;
+
+  /// Images page, step 2 body
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the grid at the left of the suggestion bar, then the picture button.'**
+  String get imagesStep2Body;
+
+  /// Images page, step 3 title ('Make' is the button in the keyboard)
+  ///
+  /// In en, this message translates to:
+  /// **'Type what you want, tap Make'**
+  String get imagesStep3Title;
+
+  /// Images page, step 3 body (Insert, Save, Share are the buttons in the keyboard)
+  ///
+  /// In en, this message translates to:
+  /// **'It takes a minute or two. Then Insert, Save or Share.'**
+  String get imagesStep3Body;
+
+  /// Images page button that opens Model packs
+  ///
+  /// In en, this message translates to:
+  /// **'Open Model packs'**
+  String get imagesOpenPacks;
+
   /// About page: row title for booboard.com. Max 24 characters
   ///
   /// In en, this message translates to:

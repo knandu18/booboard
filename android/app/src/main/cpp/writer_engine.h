@@ -20,7 +20,7 @@ enum class WriterResult : int {
 };
 
 struct WriterRequest {
-    std::string cache_prefix;  // evaluated once and reused while it stays the same
+    std::string cache_prefix;  // evaluated once and reused while it is one of the last two used (empty: none)
     std::string prompt;        // evaluated every call, after the prefix
     int max_tokens = 0;
     float temperature = 0.0f;  // <= 0: greedy
@@ -30,7 +30,7 @@ struct WriterRequest {
 
 // Numbers about the last generate() call (no text).
 struct WriterStats {
-    bool prefix_reused = false;  // the prefix came from the cache (KV trim or state restore)
+    bool prefix_reused = false;  // the prefix came from the cache (state restore)
     int prefix_tokens = 0;
     int prompt_tokens = 0;
     int generated_tokens = 0;
@@ -56,9 +56,12 @@ public:
     const std::string& last_text() const { return text_; }
     const WriterStats& stats() const { return stats_; }
     int context_size() const;
-    // True for models with recurrent state (the prefix is cached as a state copy instead of a KV trim).
+    // True for models with recurrent state (Mamba, hybrids such as Qwen3.5). Informational: every prefix is
+    // remembered as a state copy, for every kind of model.
     bool uses_state_snapshot() const;
-    // Size of that copy right now (0 when there is none).
+    // Up to two evaluated prefixes are remembered (least recently used is dropped first); an empty prefix never
+    // touches them. This is how many there are right now, and the bytes of all their copies (0 when none).
+    size_t cached_prefix_count() const;
     size_t state_snapshot_bytes() const;
 
     // Thread-safe: stops a running generate() after the current token (or inside the current batch).

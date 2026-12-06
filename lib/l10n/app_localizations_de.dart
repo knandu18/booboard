@@ -105,9 +105,6 @@ class AppLocalizationsDe extends AppLocalizations {
   String get homeAboutSubtitle => 'Version, Lizenzen und Quellcode';
 
   @override
-  String get homeImages => 'Bilder';
-
-  @override
   String get homeAboutBooBoard => 'Über BooBoard';
 
   @override
@@ -115,44 +112,6 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get websiteNoBrowser => 'Kein Browser kann booboard.com öffnen.';
-
-  @override
-  String get imagesSoonTitle => 'Bilder *kommen bald*';
-
-  @override
-  String get imagesSoonBody =>
-      'Erstelle Bilder aus deinen Worten, direkt auf diesem Handy. Wie alles in BooBoard funktioniert es offline.';
-
-  @override
-  String get imagesTitle => 'Mach *Bilder*';
-
-  @override
-  String get imagesBody =>
-      'Tippe ein paar Wörter, und BooBoard macht ein Bild, direkt auf diesem Telefon. Nichts geht online.';
-
-  @override
-  String get imagesStep1Title => 'Hol dir das Bilder-Paket';
-
-  @override
-  String get imagesStep1Body =>
-      'Tippe in Modellpakete auf Herunterladen, dann auf Importieren. Es ist 1,7 GB groß.';
-
-  @override
-  String get imagesStep2Title => 'Öffne Bilder in der Tastatur';
-
-  @override
-  String get imagesStep2Body =>
-      'Tippe links in der Vorschlagsleiste auf das Raster, dann auf die Bild-Taste.';
-
-  @override
-  String get imagesStep3Title => 'Beschreibe dein Bild, tippe „Make“';
-
-  @override
-  String get imagesStep3Body =>
-      'Das dauert ein bis zwei Minuten. Dann „Insert“, „Save“ oder „Share“.';
-
-  @override
-  String get imagesOpenPacks => 'Modellpakete öffnen';
 
   @override
   String get aboutWebsite => 'Website';

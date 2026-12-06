@@ -54,10 +54,6 @@
     "x-review": true
   },
   "homeAboutSubtitle": "Version, Lizenzen und Quellcode",
-  "homeImages": "Bilder",
-  "@homeImages": {
-    "x-review": true
-  },
   "homeAboutBooBoard": "Über BooBoard",
   "@homeAboutBooBoard": {
     "x-review": true
@@ -70,23 +66,6 @@
   "@websiteNoBrowser": {
     "x-review": true
   },
-  "imagesSoonTitle": "Bilder *kommen bald*",
-  "@imagesSoonTitle": {
-    "x-review": true
-  },
-  "imagesSoonBody": "Erstelle Bilder aus deinen Worten, direkt auf diesem Handy. Wie alles in BooBoard funktioniert es offline.",
-  "@imagesSoonBody": {
-    "x-review": true
-  },
-  "imagesTitle": "Mach *Bilder*",
-  "imagesBody": "Tippe ein paar Wörter, und BooBoard macht ein Bild, direkt auf diesem Telefon. Nichts geht online.",
-  "imagesStep1Title": "Hol dir das Bilder-Paket",
-  "imagesStep1Body": "Tippe in Modellpakete auf Herunterladen, dann auf Importieren. Es ist 1,7 GB groß.",
-  "imagesStep2Title": "Öffne Bilder in der Tastatur",
-  "imagesStep2Body": "Tippe links in der Vorschlagsleiste auf das Raster, dann auf die Bild-Taste.",
-  "imagesStep3Title": "Beschreibe dein Bild, tippe „Make“",
-  "imagesStep3Body": "Das dauert ein bis zwei Minuten. Dann „Insert“, „Save“ oder „Share“.",
-  "imagesOpenPacks": "Modellpakete öffnen",
   "aboutWebsite": "Website",
   "@aboutWebsite": {
     "x-review": true

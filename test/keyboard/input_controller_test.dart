@@ -704,6 +704,50 @@ void main() {
       await off.controller.commitSwipe(path);
       expect(off.text, '');
     });
+
+    test('a panel box that takes swipes gets the word with its spaces; the app gets nothing', () async {
+      final h = Harness();
+      await h.start();
+      final box = _SwipeBox('a red');
+      h.controller.redirect.value = box;
+      h.decoder.result = ['fox', 'for'];
+      await h.controller.commitSwipe(path);
+      expect(box.text, 'a red fox ');
+      expect(h.decoder.decodedContext.single, ['a', 'red']);
+      expect(h.text, '');
+      expect(h.predictor.committed, isEmpty);
+      expect(h.controller.bar.value.fromSwipe, isFalse);
+      // After the space: no second space; Shift capitalises.
+      h.controller.onShiftTap();
+      h.decoder.result = ['snow'];
+      await h.controller.commitSwipe(path);
+      expect(box.text, 'a red fox Snow ');
+    });
+
+    test('a swipe into a panel box works in a password field, but not into a plain redirect', () async {
+      final h = Harness();
+      await h.start(textField(variation: AndroidInputType.textVariationPassword));
+      final box = _SwipeBox('');
+      h.controller.redirect.value = box;
+      h.decoder.result = ['cat'];
+      await h.controller.commitSwipe(path);
+      expect(box.text, 'cat ');
+      final search = _SwipeBox('');
+      h.controller.redirect.value = _PlainBox(search);
+      await h.controller.commitSwipe(path);
+      expect(search.text, '');
+      expect(h.text, '');
+    });
+
+    test('no swipe into a panel box when swipe typing is off', () async {
+      final h = Harness(settings: const BooBoardSettings(swipe: SwipeSettings(enabled: false)));
+      await h.start();
+      final box = _SwipeBox('');
+      h.controller.redirect.value = box;
+      h.decoder.result = ['cat'];
+      await h.controller.commitSwipe(path);
+      expect(box.text, '');
+    });
   });
 
   test('multi-step edits are batched', () async {
@@ -721,4 +765,43 @@ void main() {
     await h.type('a');
     expect(h.controller.composing, 'a');
   });
+}
+
+/// A panel's own box (like the translator) that takes swiped words.
+class _SwipeBox implements SwipeKeyRedirect {
+  _SwipeBox(this.text);
+
+  @override
+  String text;
+
+  @override
+  void onText(String t) => text += t;
+
+  @override
+  void onSpace() => text += ' ';
+
+  @override
+  void onBackspace() {}
+
+  @override
+  void onEnter() {}
+}
+
+/// A search box: it takes keys but not swipes.
+class _PlainBox implements KeyRedirect {
+  _PlainBox(this.box);
+
+  final _SwipeBox box;
+
+  @override
+  void onText(String t) => box.onText(t);
+
+  @override
+  void onSpace() => box.onSpace();
+
+  @override
+  void onBackspace() {}
+
+  @override
+  void onEnter() {}
 }

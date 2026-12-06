@@ -22,11 +22,6 @@
 -keep class com.k2fsa.sherpa.onnx.** { *; }
 -keep class ai.onnxruntime.** { *; }
 
-# Images: JNI looks the bridge up by name, and the native engine calls SdProgressListener.onProgress by name.
--keep class app.booboard.keyboard.images.SdNative { *; }
--keep interface app.booboard.keyboard.images.SdProgressListener { *; }
--keepclassmembers class * implements app.booboard.keyboard.images.SdProgressListener { public void onProgress(int, int, int); }
-
 # Play flavour: WorkManager (pulled in by Play Asset Delivery) creates its Room database by reflection
 # (WorkDatabase_Impl). Without these rules R8 strips the constructor and the app crashes at start-up
 # ("Failed to create an instance of class androidx.work.impl.WorkDatabase"). Harmless in the foss build.

@@ -22,8 +22,6 @@ import 'emoji/emoji_panel.dart';
 import 'emoji/emoji_repository.dart';
 import 'emoji/emoji_store.dart';
 import 'emoji/emoji_suggestions.dart';
-import 'images/images_flow.dart' show ImagesMemory;
-import 'images/images_panel.dart';
 import 'writer/writer_feature.dart';
 
 /// Emoji, clipboard and editing panels, emoji suggestions and clipboard chips.
@@ -82,8 +80,6 @@ class _PanelsFeature extends KeyboardFeature {
     );
     session.input.decorators.add(suggestions.decorator);
 
-    // The last Images prompt, kept in memory for this keyboard session only.
-    final imagesMemory = ImagesMemory();
     _selection = SelectionChips(session)..attach();
     _dataSub = services.events.settingsChanged.listen(_onDataChanged);
 
@@ -95,7 +91,6 @@ class _PanelsFeature extends KeyboardFeature {
       onEmoji: () => session.openPanel(EmojiPanel(emoji)),
       onClipboard: () => session.openPanel(ClipboardPanel(session: session, store: clipboard)),
       onEditing: () => session.openPanel(EditingPanel(session)),
-      onImages: () => openImagesPanel(session, memory: imagesMemory),
       onWriter: writer.open,
       writerAvailable: writer.available,
     );

@@ -41,7 +41,6 @@ class ImeEvents implements ImeFlutterApi {
   final _trimMemory = StreamController<int>.broadcast();
   final _systemColors = StreamController<void>.broadcast();
   final _voice = StreamController<VoiceEventMessage>.broadcast(sync: true);
-  final _images = StreamController<ImageEventMessage>.broadcast(sync: true);
 
   Stream<StartInputEvent> get startInput => _startInput.stream;
   Stream<void> get finishInput => _finishInput.stream;
@@ -53,9 +52,6 @@ class ImeEvents implements ImeFlutterApi {
 
   /// Voice typing events (Wave 3-D), in the order Kotlin sent them.
   Stream<VoiceEventMessage> get voice => _voice.stream;
-
-  /// Picture making events (Images), in the order Kotlin sent them. The last one is done, cancelled or error.
-  Stream<ImageEventMessage> get images => _images.stream;
 
   /// Registers this object as the receiver of Kotlin callbacks.
   void attach() => ImeFlutterApi.setUp(this);
@@ -119,7 +115,4 @@ class ImeEvents implements ImeFlutterApi {
 
   @override
   Future<void> onVoiceEvent(VoiceEventMessage event) async => _voice.add(event);
-
-  @override
-  Future<void> onImageEvent(ImageEventMessage event) async => _images.add(event);
 }

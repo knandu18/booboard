@@ -120,7 +120,7 @@ class BooBoardSettings {
   /// Wave 4-B.
   final JapaneseSettings japanese;
 
-  /// Model packs reminders (settings app only).
+  /// Model packs reminders (the settings app and the keyboard's Download and Import buttons).
   final PacksSettings packs;
 
   Json toJson() => {

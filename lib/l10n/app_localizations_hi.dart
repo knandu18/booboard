@@ -104,9 +104,6 @@ class AppLocalizationsHi extends AppLocalizations {
   String get homeAboutSubtitle => 'संस्करण, लाइसेंस और स्रोत कोड';
 
   @override
-  String get homeImages => 'चित्र';
-
-  @override
   String get homeAboutBooBoard => 'BooBoard के बारे में';
 
   @override
@@ -114,44 +111,6 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get websiteNoBrowser => 'कोई ब्राउज़र booboard.com नहीं खोल सकता।';
-
-  @override
-  String get imagesSoonTitle => 'चित्र *जल्द आ रहे हैं*';
-
-  @override
-  String get imagesSoonBody =>
-      'अपने शब्दों से चित्र बनाएँ, इसी फ़ोन पर। BooBoard की हर चीज़ की तरह, यह भी ऑफ़लाइन काम करेगा।';
-
-  @override
-  String get imagesTitle => '*तस्वीरें* बनाएँ';
-
-  @override
-  String get imagesBody =>
-      'कुछ शब्द लिखें और BooBoard इसी फ़ोन पर तस्वीर बना देता है। कुछ भी ऑनलाइन नहीं जाता।';
-
-  @override
-  String get imagesStep1Title => 'इमेज पैक लें';
-
-  @override
-  String get imagesStep1Body =>
-      'मॉडल पैक में “डाउनलोड करें” पर टैप करें, फिर “आयात करें” पर। यह 1.7 GB का है।';
-
-  @override
-  String get imagesStep2Title => 'कीबोर्ड में इमेज खोलें';
-
-  @override
-  String get imagesStep2Body =>
-      'सुझाव पट्टी के बाईं ओर ग्रिड पर टैप करें, फिर तस्वीर वाले बटन पर।';
-
-  @override
-  String get imagesStep3Title => 'जो चाहिए वह लिखें, “Make” पर टैप करें';
-
-  @override
-  String get imagesStep3Body =>
-      'इसमें एक-दो मिनट लगते हैं। फिर “Insert”, “Save” या “Share”।';
-
-  @override
-  String get imagesOpenPacks => 'मॉडल पैक खोलें';
 
   @override
   String get aboutWebsite => 'वेबसाइट';

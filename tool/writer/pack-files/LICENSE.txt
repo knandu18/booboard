@@ -1,7 +1,7 @@
 Writing help pack for BooBoard
 
-Model:   Qwen3.5 0.8B by the Qwen team (Alibaba Cloud), GGUF Q4_0 conversion, unchanged.
-Source:  ggml-org/Qwen3.5-0.8B-GGUF at revision 1c0b5292de5ccd62235595d1557c0d70d46c3d9d (Qwen3.5-0.8B-Q4_0.gguf).
+Model:   Qwen3.5 2B by the Qwen team (Alibaba Cloud), GGUF Q4_K_M conversion by Unsloth, unchanged.
+Source:  unsloth/Qwen3.5-2B-GGUF at revision f6d5376be1edb4d416d56da11e5397a961aca8ae (Qwen3.5-2B-Q4_K_M.gguf).
 Licence: Apache License 2.0. The full text follows.
 
 ------------------------------------------------------------------------

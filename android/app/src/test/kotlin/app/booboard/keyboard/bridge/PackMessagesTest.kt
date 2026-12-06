@@ -8,6 +8,7 @@ import app.booboard.keyboard.packs.PackFile
 import app.booboard.keyboard.packs.PackManifest
 import app.booboard.keyboard.packs.PackOffer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.fail
 import java.io.File
 import org.junit.Test
 
@@ -37,7 +38,7 @@ class PackMessagesTest {
             PackManifest.KIND_VOICE to PackKind.VOICE,
             PackManifest.KIND_TRANSLATION to PackKind.TRANSLATION,
             PackManifest.KIND_DICTIONARY to PackKind.DICTIONARY,
-            PackManifest.KIND_IMAGE to PackKind.IMAGE,
+            PackManifest.KIND_WRITER to PackKind.WRITER,
         )
         for ((kind, message) in expected) {
             val manifest = PackManifest(
@@ -51,6 +52,19 @@ class PackMessagesTest {
                 files = listOf(PackFile("a", 1, "0".repeat(64))),
             )
             assertEquals(message, InstalledPack(manifest, File("."), 1L).toMessage().kind)
+        }
+    }
+
+    @Test
+    fun anUnknownPackKindIsNotShownAsATranslationPack() {
+        // PackManifest.parse refuses these kinds (removed picture kinds included), so they never get this far.
+        for (kind in listOf("image", "sketch", "code", "")) {
+            try {
+                packKindMessage(kind)
+                fail("kind '$kind' must not map to a message kind")
+            } catch (expected: IllegalArgumentException) {
+                // refused
+            }
         }
     }
 }

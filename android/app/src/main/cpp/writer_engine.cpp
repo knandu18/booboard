@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Writing-help engine: llama.cpp (see third_party/README.md) with one model, one context and a reusable prefix.
+// Writing-help engine: llama.cpp (see third_party/README.md) with one model, one context and a few reusable prefixes.
 // No network code. PRIVACY: prompts and generated text are never logged; engine log lines (WARN and above only)
 // are llama.cpp's own and carry no prompt text; error codes set here are fixed strings.
 
@@ -26,6 +26,13 @@ namespace booboard {
 namespace {
 
 constexpr const char* kLogTag = "BooBoardWriter";
+
+// How many evaluated prefixes are remembered (least recently used goes first). One writing-help press uses two
+// different prefixes (fix, rewrite) and the finish requests use none, so two keeps every press fast after the first.
+constexpr size_t kMaxPrefixSnapshots = 2;
+// A copy of the state is the attention KV of the prefix plus the recurrent state (hybrid models), roughly 10 to 60 MB
+// for a 2B model and a prefix of about 550 tokens. When one copy is bigger than this, only one prefix is kept.
+constexpr size_t kBigSnapshotBytes = static_cast<size_t>(64) << 20;
 
 // ---- Last error (process wide, fixed codes only) --------------------------------------------------------
 std::mutex g_error_mutex;
@@ -159,13 +166,19 @@ struct WriterEngine::Impl {
     int n_batch = 0;
 
     // Models with recurrent state (Mamba, and hybrids with linear attention such as Qwen3.5) cannot trim their
-    // state back to the end of the prefix. For those, a copy of the sequence state taken right after the prefix is
-    // kept in memory and restored for the next call. Plain attention models just trim the KV cache.
-    bool use_snapshot = false;
+    // state back to the end of a prefix, so every remembered prefix is a copy of the sequence state taken right after
+    // the prefix was evaluated (llama_state_seq_get_data; it works the same for attention-only models). Restoring a
+    // copy puts the memory in exactly "prefix evaluated". Every request starts by clearing the memory, so what the
+    // previous request left behind (prompt, generated text, a cancel or an error half way) never matters; the copies
+    // are independent bytes and stay valid.
+    bool recurrent = false;
 
-    std::vector<llama_token> cached_prefix;
-    bool prefix_valid = false;
-    std::vector<uint8_t> snapshot;
+    struct PrefixCopy {
+        std::vector<llama_token> tokens;
+        std::vector<uint8_t> state;
+    };
+    // Most recently used first, at most kMaxPrefixSnapshots (one when a copy is big).
+    std::vector<PrefixCopy> prefixes;
 
     ~Impl() {
         if (ctx) llama_free(ctx);
@@ -189,31 +202,55 @@ struct WriterEngine::Impl {
         return DecodeState::Ok;
     }
 
-    void invalidate_prefix() {
-        prefix_valid = false;
-        cached_prefix.clear();
-        snapshot.clear();
+    // Forgets every remembered prefix (frees their memory). Used after an exception, when nothing can be trusted.
+    void drop_prefixes() {
+        prefixes.clear();
+        prefixes.shrink_to_fit();
     }
 
-    // Brings the memory to "exactly the prefix evaluated". True when the cached prefix could be reused.
+    size_t snapshot_bytes() const {
+        size_t total = 0;
+        for (const PrefixCopy& p : prefixes) total += p.state.size();
+        return total;
+    }
+
+    // Leaves the memory at "exactly the prefix evaluated" from a remembered copy. False when the prefix is not
+    // remembered, or its copy would not load (then it is forgotten); the caller clears the memory before evaluating.
     bool reuse_prefix(const std::vector<llama_token>& prefix) {
-        if (prefix.empty() || !prefix_valid || cached_prefix != prefix) return false;
+        if (prefix.empty()) return false;
+        auto it = std::find_if(prefixes.begin(), prefixes.end(),
+                               [&](const PrefixCopy& p) { return p.tokens == prefix; });
+        if (it == prefixes.end()) return false;
         const llama_pos last = static_cast<llama_pos>(prefix.size()) - 1;
-        if (use_snapshot) {
-            llama_memory_clear(mem, true);
-            if (snapshot.empty() || llama_state_seq_set_data(ctx, snapshot.data(), snapshot.size(), 0) == 0) return false;
-        } else {
-            if (!llama_memory_seq_rm(mem, 0, last + 1, -1)) return false;
+        llama_memory_clear(mem, true);
+        const bool ok = !it->state.empty() &&
+                        llama_state_seq_set_data(ctx, it->state.data(), it->state.size(), 0) != 0 &&
+                        llama_memory_seq_pos_max(mem, 0) == last;
+        if (!ok) {
+            prefixes.erase(it);
+            return false;
         }
-        return llama_memory_seq_pos_max(mem, 0) == last;
+        std::rotate(prefixes.begin(), it, it + 1);  // now the most recently used
+        return true;
     }
 
-    void store_snapshot() {
-        snapshot.clear();
+    // Remembers the prefix that was just evaluated (the memory holds exactly that). Older copies are dropped first,
+    // so there are never more than the limit in memory, also while this one is being copied. Failing to copy only
+    // means the prefix is evaluated again next time.
+    void remember_prefix(const std::vector<llama_token>& prefix) {
         const size_t size = llama_state_seq_get_size(ctx, 0);
         if (size == 0) return;
-        snapshot.resize(size);
-        if (llama_state_seq_get_data(ctx, snapshot.data(), snapshot.size(), 0) != size) snapshot.clear();
+        const size_t limit = size > kBigSnapshotBytes ? 1 : kMaxPrefixSnapshots;
+        while (!prefixes.empty() && prefixes.size() >= limit) prefixes.pop_back();
+        PrefixCopy copy;
+        copy.state.resize(size);
+        if (llama_state_seq_get_data(ctx, copy.state.data(), copy.state.size(), 0) != size) return;
+        copy.tokens = prefix;
+        prefixes.insert(prefixes.begin(), std::move(copy));
+        // An older copy that is big: keep only the newest.
+        const bool any_big = std::any_of(prefixes.begin(), prefixes.end(),
+                                         [](const PrefixCopy& p) { return p.state.size() > kBigSnapshotBytes; });
+        if (any_big) prefixes.resize(1);
     }
 };
 
@@ -223,9 +260,11 @@ WriterEngine::~WriterEngine() = default;
 
 int WriterEngine::context_size() const { return impl_ ? impl_->n_ctx : 0; }
 
-bool WriterEngine::uses_state_snapshot() const { return impl_ && impl_->use_snapshot; }
+bool WriterEngine::uses_state_snapshot() const { return impl_ && impl_->recurrent; }
 
-size_t WriterEngine::state_snapshot_bytes() const { return impl_ ? impl_->snapshot.size() : 0; }
+size_t WriterEngine::state_snapshot_bytes() const { return impl_ ? impl_->snapshot_bytes() : 0; }
+
+size_t WriterEngine::cached_prefix_count() const { return impl_ ? impl_->prefixes.size() : 0; }
 
 std::unique_ptr<WriterEngine> WriterEngine::load(const std::string& model_path, int threads, int context_size) {
     set_error("");
@@ -275,7 +314,7 @@ std::unique_ptr<WriterEngine> WriterEngine::load(const std::string& model_path, 
         in.mem = llama_get_memory(in.ctx);
         in.n_ctx = static_cast<int>(llama_n_ctx(in.ctx));
         in.n_batch = static_cast<int>(cp.n_batch);
-        in.use_snapshot = llama_model_is_recurrent(in.model) || llama_model_is_hybrid(in.model);
+        in.recurrent = llama_model_is_recurrent(in.model) || llama_model_is_hybrid(in.model);
         if (!in.mem) {
             set_error("context_failed");
             return nullptr;
@@ -317,12 +356,14 @@ WriterResult WriterEngine::generate(const WriterRequest& rq) {
         stats_.prefix_tokens = static_cast<int>(prefix.size());
         stats_.prompt_tokens = static_cast<int>(prompt.size());
 
-        // 1. The prefix: reuse it, or evaluate it (and remember it).
+        // 1. The prefix: restore a remembered copy, or evaluate it (and remember it). The memory is cleared in
+        //    every case, so nothing from the previous request is left. An empty prefix (raw continuation) just
+        //    starts at position 0 and leaves the remembered prefixes alone. A prefix that is cancelled or fails
+        //    half way is never remembered.
         auto t0 = Clock::now();
         if (in.reuse_prefix(prefix)) {
             stats_.prefix_reused = true;
         } else {
-            in.invalidate_prefix();
             llama_memory_clear(in.mem, true);
             if (!prefix.empty()) {
                 const DecodeState st = in.decode_range(prefix, 0, prefix.size(), cancel_);
@@ -331,11 +372,7 @@ WriterResult WriterEngine::generate(const WriterRequest& rq) {
                     set_error("decode_failed");
                     return WriterResult::Error;
                 }
-                if (in.use_snapshot) in.store_snapshot();
-                if (!in.use_snapshot || !in.snapshot.empty()) {
-                    in.cached_prefix = prefix;
-                    in.prefix_valid = true;
-                }
+                in.remember_prefix(prefix);
             }
         }
         stats_.prefix_ms = ms_since(t0);
@@ -346,7 +383,6 @@ WriterResult WriterEngine::generate(const WriterRequest& rq) {
             const DecodeState st = in.decode_range(prompt, 0, prompt.size(), cancel_);
             if (st == DecodeState::Cancelled) return WriterResult::Cancelled;
             if (st == DecodeState::Failed) {
-                in.invalidate_prefix();
                 set_error("decode_failed");
                 return WriterResult::Error;
             }
@@ -409,7 +445,6 @@ WriterResult WriterEngine::generate(const WriterRequest& rq) {
                 break;
             }
             if (rc != 0) {
-                in.invalidate_prefix();
                 set_error("decode_failed");
                 result = WriterResult::Error;
                 break;
@@ -419,11 +454,11 @@ WriterResult WriterEngine::generate(const WriterRequest& rq) {
         text_ = sanitize_utf8(raw);
         return result;
     } catch (const std::exception&) {
-        in.invalidate_prefix();
+        in.drop_prefixes();
         set_error("out_of_memory");
         return WriterResult::Error;
     } catch (...) {
-        in.invalidate_prefix();
+        in.drop_prefixes();
         set_error("generate_failed");
         return WriterResult::Error;
     }

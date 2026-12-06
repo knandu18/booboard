@@ -212,18 +212,17 @@ class PackStoreTest {
     }
 
     @Test
-    fun installsImagePacksAndFindsTheirModelFiles() {
-        val store = PackStore(root, listOf(keys.public))
-        val bytes = pack(
-            mapOf("model/model.gguf" to byteArrayOf(1, 2), "model/taesd.safetensors" to byteArrayOf(3)),
-            id = "images-lcm-dreamshaper-v7",
-            kind = "image",
-            languages = """["en"]""",
-        )
-        val installed = store.install(ByteArrayInputStream(bytes))
-        assertEquals(PackManifest.KIND_IMAGE, installed.manifest.kind)
-        assertEquals("images-lcm-dreamshaper-v7", store.find("image", emptyList())?.manifest?.id)
-        assertEquals(null, store.find("voice", emptyList()))
+    fun picturePackKindsAreRefusedLikeAnyUnknownKind() {
+        for (kind in listOf("image", "sketch")) {
+            expect("bad_format") {
+                PackStore(root, listOf(keys.public)).install(
+                    ByteArrayInputStream(
+                        pack(mapOf("model/model.gguf" to byteArrayOf(1)), id = "old-$kind-pack", kind = kind, languages = """["en"]"""),
+                    ),
+                )
+            }
+        }
+        assertNothingInstalled()
     }
 
     @Test

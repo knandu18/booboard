@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Writing help: the state of one opening of the strip ("Fix + finish"). It reads the sentence around the cursor,
-// asks the writer helper (writerGenerate) for a fix and then for up to three ways to finish, checks every answer
-// with the guards, and edits the field when the user taps Replace or a Finish chip.
+// Writing help: the state of one opening of the panel ("Fix + rewrite"). It reads the sentence around the cursor,
+// asks the writer helper (writerGenerate) for a fix, checks every answer with the guards, and edits the field when
+// the user taps a version. Right after the fix is shown, the
+// other versions (professional, friendly, playful, clearer, shorter: as many as the pack can write) are made one
+// after another, one request each, in that fixed order; the cards fill in as they arrive and never move. A version
+// that reads like the fix still gets its card; only an answer that is empty or fails the guards leaves a card that
+// says so, and a tap on it tries again.
 //
-// Privacy: the sentence and the answers live only in this object, in memory, while the strip is open. Nothing is
+// Privacy: the sentence and the answers live only in this object, in memory, while the panel is open. Nothing is
 // logged, stored or sent anywhere; the model runs on the phone. The controller never reads a field the caller says
 // is blocked (password fields).
 //
-// One request runs at a time. Each start, stop or retry bumps [_run]; an answer that arrives for an older run is
-// ignored. [dispose] stops a running request and releases the model's memory.
+// One request runs at a time: requests wait their turn (a retry tapped while a style is being made runs after it).
+// Each start, stop or retry bumps [_run]; an answer that arrives for an older run is ignored. The styles one after
+// another stop at once when the run ends (the panel closes, which also happens when the user keeps typing or moves
+// the cursor; Stop; Try again), and when a card is tapped. [dispose] stops a
+// running request and releases the model's memory.
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -18,13 +25,47 @@ import 'package:flutter/foundation.dart';
 import '../../bridge/input_sink.dart';
 import '../../bridge/messages.g.dart';
 import 'word_diff.dart';
-import 'writer_finish.dart';
 import 'writer_guard.dart';
 import 'writer_prompts.dart';
 import 'writer_sentence.dart';
 
 /// What the strip shows.
 enum WriterView { noPack, empty, working, result, looksGood, error }
+
+/// Which version of the sentence a [WriterAlternative] is: the fix, or one of the styles ([WriterStyle]).
+enum WriterAltKind {
+  fix,
+  professional,
+  friendly,
+  playful,
+  clearer,
+  shorter;
+
+  /// The card of a [style].
+  static WriterAltKind of(WriterStyle style) => switch (style) {
+    WriterStyle.professional => professional,
+    WriterStyle.friendly => friendly,
+    WriterStyle.playful => playful,
+    WriterStyle.clearer => clearer,
+    WriterStyle.shorter => shorter,
+  };
+}
+
+/// Where the card of a style is: waiting or being made (a "Writing..." card), its version is showing, or no good
+/// version came back (a tap tries again with a little randomness).
+enum WriterStyleState { idle, working, done, none }
+
+/// One version of the sentence the user can tap to use: the grammar fix, or a rewrite.
+@immutable
+class WriterAlternative {
+  const WriterAlternative({required this.kind, required this.text, this.diff = const []});
+
+  final WriterAltKind kind;
+  final String text;
+
+  /// What changed against the typed sentence (only for the fix, which is shown with highlights).
+  final List<DiffSegment> diff;
+}
 
 /// A fix that was typed into the field: what is there now and what to put back for Undo.
 @immutable
@@ -61,6 +102,7 @@ class WriterController extends ChangeNotifier {
     this.afterEdit,
     this.onReplaced,
     this.onClose,
+    this.onPackReady,
     this.timeout = const Duration(seconds: 120),
   });
 
@@ -82,6 +124,9 @@ class WriterController extends ChangeNotifier {
   /// The strip should close (after Replace or a tapped idea, or when the field is blocked).
   final VoidCallback? onClose;
 
+  /// The host says the pack is installed (asked again after a pack change).
+  final VoidCallback? onPackReady;
+
   /// How long one request may take before it counts as failed.
   final Duration timeout;
 
@@ -89,11 +134,14 @@ class WriterController extends ChangeNotifier {
   WriterView _view = WriterView.working;
   String _errorCode = 'failed';
   WriterSentence? _sentence;
-  String _before = '';
   String _fixed = '';
   List<DiffSegment> _diff = const [];
-  List<String> _ideas = const [];
-  bool _ideasLoading = false;
+  WriterAlternative? _fixAlt;
+  final Map<WriterStyle, String> _styleTexts = {};
+  Map<WriterStyle, WriterStyleState> _styleStates = const {};
+  bool _stylesQueued = false;
+  final Map<WriterStyle, int> _styleTries = {};
+  Future<void> _turn = Future<void>.value();
   bool _disposed = false;
   bool _used = false;
   bool _editing = false;
@@ -111,11 +159,29 @@ class WriterController extends ChangeNotifier {
   /// What changed, for the highlights ([WriterView.result]).
   List<DiffSegment> get diff => _diff;
 
-  /// The ways to finish the sentence found so far.
-  List<String> get ideas => _ideas;
+  /// The versions of the sentence found so far, to show as cards: the fix first (when there is one), then the
+  /// styles that came back, always in the order of [styles]. A version that reads like the fix is still a card.
+  List<WriterAlternative> get alternatives => [
+    ?_fixAlt,
+    for (final style in styles)
+      if (_styleTexts[style] case final text?) WriterAlternative(kind: WriterAltKind.of(style), text: text),
+  ];
 
-  /// More ideas are still being made.
-  bool get ideasLoading => _ideasLoading;
+  /// The styles the pack can write, in the order of the cards: Professional, Friendly, Playful, Clearer, Shorter.
+  List<WriterStyle> get styles => WriterPrompts.styles(_info.template);
+
+  /// Where the card of [style] is. Idle means it waits its turn (see [stylesQueued]).
+  WriterStyleState styleState(WriterStyle style) => _styleStates[style] ?? WriterStyleState.idle;
+
+  /// The version in [style], once it came back (also when it reads like the fix).
+  String? styleText(WriterStyle style) => _styleTexts[style];
+
+  /// The styles are being made one after another. False once they were stopped (a card was tapped, Stop): a style
+  /// that is still idle then has no card.
+  bool get stylesQueued => _stylesQueued;
+
+  /// The styles can be made (the fix is done: a result or "looks good" shows).
+  bool get stylesReady => _view == WriterView.result || _view == WriterView.looksGood;
 
   /// Why the view is [WriterView.error]: 'failed', 'load_failed', 'unsupported', 'busy', 'too_long', 'changed'.
   String get errorCode => _errorCode;
@@ -161,7 +227,6 @@ class WriterController extends ChangeNotifier {
     if (sentence == null) return _set(WriterView.empty);
     if (sentence.tooLong) return _fail('too_long');
     _sentence = sentence;
-    _before = before;
     notifyListeners();
     await _check(run, sentence.text);
   }
@@ -179,6 +244,7 @@ class WriterController extends ChangeNotifier {
       final next = await host.writerInfo();
       if (_disposed) return;
       _info = next;
+      if (next.availability == WriterAvailability.ready) onPackReady?.call();
       if (_view == WriterView.noPack && next.availability == WriterAvailability.ready) await start();
     } on Object {
       // Keep what is showing.
@@ -213,11 +279,12 @@ class WriterController extends ChangeNotifier {
             case FixAccepted(text: final fixedText):
               _fixed = fixedText;
               _diff = wordDiff(text, fixedText);
+              _fixAlt = WriterAlternative(kind: WriterAltKind.fix, text: fixedText, diff: _diff);
               _set(WriterView.result);
-              return _finish(run);
+              return _more(run);
             case FixUnchanged():
               _set(WriterView.looksGood);
-              return _finish(run);
+              return _more(run);
             case FixRejected():
               rejected = true;
           }
@@ -235,46 +302,85 @@ class WriterController extends ChangeNotifier {
     if (rejected) _fail('failed');
   }
 
-  // ---- The ways to finish ---------------------------------------------------------------------------------------
+  // ---- The other versions ---------------------------------------------------------------------------------------
 
-  Future<void> _finish(int run) async {
-    final paragraph = WriterSentence.paragraphBefore(_before);
-    if (paragraph.trim().isEmpty) return;
-    final prompt = WriterPrompts.finish(template: _info.template, bos: _info.bos, textBefore: paragraph);
-    if (prompt == null) return;
-    _ideas = const [];
-    _ideasLoading = true;
+  /// After the fix is shown: the style versions one after another.
+  Future<void> _more(int run) async {
+    _stylesQueued = styles.isNotEmpty;
     notifyListeners();
-    final seen = <String>{};
-    for (final attempt in kFinishAttempts) {
-      final result = await _generate(
-        run,
-        WriterRequestMessage(
-          cachePrefix: prompt.cachePrefix,
-          prompt: prompt.prompt,
-          maxTokens: kFinishMaxTokens,
-          temperature: attempt.temperature,
-          seed: attempt.seed,
-          stopAtNewline: true,
-        ),
-      );
-      if (result == null) return;
-      if (result.status != 'ok') break;
-      final idea = cleanFinish(result.text, paragraph);
-      if (idea != null && seen.add(writerWords(idea).join(' '))) {
-        _ideas = [..._ideas, idea];
-        notifyListeners();
-      }
+    for (final style in styles) {
+      if (_stale(run) || !_stylesQueued) break;
+      await askStyle(style);
     }
-    if (_stale(run)) return;
-    _ideasLoading = false;
+  }
+
+  /// Stops making the styles that have not started (the next request is not asked). A request that is running
+  /// finishes; the cards that were not made show nothing.
+  void _stopQueue() {
+    if (!_stylesQueued) return;
+    _stylesQueued = false;
+    notifyListeners();
+  }
+
+  /// Makes the version of the sentence in [style]: one request, checked by the loose guards. A version that reads
+  /// like the fix still counts; only an empty or rejected answer, or a failed request, leaves the card as none (a
+  /// tap on it calls this again, now with a little randomness). Does nothing while the card is being made or
+  /// shows, or before the fix is done.
+  Future<void> askStyle(WriterStyle style) async {
+    if (_disposed || !stylesReady || !styles.contains(style)) return;
+    final state = styleState(style);
+    if (state == WriterStyleState.working || state == WriterStyleState.done) return;
+    final text = _sentence?.text ?? '';
+    final prompt = WriterPrompts.rewrite(template: _info.template, bos: _info.bos, text: text, style: style);
+    if (text.isEmpty || prompt == null) return;
+    final run = _run;
+    // The first try is greedy (after Try again: a little random); a second tap on a card that found nothing is too.
+    final tries = (_styleTries[style] ?? 0) + _tries;
+    _styleTries[style] = (_styleTries[style] ?? 0) + 1;
+    _setStyle(style, WriterStyleState.working);
+    final result = await _generate(
+      run,
+      WriterRequestMessage(
+        cachePrefix: prompt.cachePrefix,
+        prompt: prompt.prompt,
+        maxTokens: math.min(text.length + 48, 400).clamp(48, 400),
+        temperature: tries > 0 ? 0.5 : 0,
+        seed: tries * 17 + 5 + style.index,
+        stopAtNewline: true,
+      ),
+    );
+    if (result == null) return;
+    final verdict = result.status == 'ok' ? judgeFix(text, result.text, loose: true) : null;
+    // The model gave the typed sentence back (it needs no change in that style): that is a version too.
+    final version = switch (verdict) {
+      FixAccepted(text: final accepted) => accepted,
+      FixUnchanged() => text.trim(),
+      _ => null,
+    };
+    if (version != null && version.isNotEmpty) {
+      _styleTexts[style] = version;
+      _setStyle(style, WriterStyleState.done);
+    } else {
+      _setStyle(style, WriterStyleState.none);
+    }
+  }
+
+  void _setStyle(WriterStyle style, WriterStyleState state) {
+    _styleStates = {..._styleStates, style: state};
     notifyListeners();
   }
 
   // ---- Requests -------------------------------------------------------------------------------------------------
 
-  /// One request. Null when the run is over (stopped, closed or replaced by a newer one): the caller returns.
-  Future<WriterResultMessage?> _generate(int run, WriterRequestMessage request) async {
+  /// One request, after the ones asked for before it are done (the helper runs one at a time). Null when the run is
+  /// over (stopped, closed or replaced by a newer one): the caller returns.
+  Future<WriterResultMessage?> _generate(int run, WriterRequestMessage request) {
+    final mine = _turn.then((_) => _generateNow(run, request));
+    _turn = mine.then<void>((_) {}, onError: (Object _) {});
+    return mine;
+  }
+
+  Future<WriterResultMessage?> _generateNow(int run, WriterRequestMessage request) async {
     if (_stale(run)) return null;
     _used = true;
     WriterResultMessage result;
@@ -291,11 +397,12 @@ class WriterController extends ChangeNotifier {
 
   bool _stale(int run) => _disposed || run != _run;
 
-  /// Stops the request that is running (Stop, or the strip closing). The answer, if it still comes, is ignored.
+  /// Stops the request that is running (Stop, or the panel closing). The answer, if it still comes, is ignored.
   void stop() {
     if (_disposed) return;
     _run++;
-    _ideasLoading = false;
+    _stylesQueued = false;
+    _stopStyles();
     if (_used) unawaited(_stopQuietly());
   }
 
@@ -309,12 +416,20 @@ class WriterController extends ChangeNotifier {
 
   // ---- Editing --------------------------------------------------------------------------------------------------
 
-  /// Puts the fixed sentence in place of the typed one (Replace). Checks first that the sentence is still there.
-  Future<void> replace() async {
-    if (_view != WriterView.result || _editing || _disposed) return;
+  /// Puts the fixed sentence in place of the typed one (Replace).
+  Future<void> replace() => _view == WriterView.result ? use(_fixed) : Future<void>.value();
+
+  /// Puts the version [alt] in place of the typed sentence (a tapped card).
+  Future<void> pick(WriterAlternative alt) => use(alt.text);
+
+  /// Puts [replacement] in place of the typed sentence. Checks first that the sentence is still there.
+  Future<void> use(String replacement) async {
+    if ((_view != WriterView.result && _view != WriterView.looksGood) || _editing || _disposed) return;
     final sentence = _sentence;
-    if (sentence == null) return;
+    if (sentence == null || replacement.isEmpty) return;
     _editing = true;
+    // The panel closes after this edit: no more styles are asked for meanwhile.
+    _stopQueue();
     try {
       if (fieldBlocked?.call() ?? false) return onClose?.call();
       prepareEdit?.call();
@@ -326,7 +441,7 @@ class WriterController extends ChangeNotifier {
         _run++;
         return _fail('changed');
       }
-      final committed = now.committed(_fixed);
+      final committed = now.committed(replacement);
       await editor.beginBatchEdit();
       await editor.deleteSurroundingText(now.deleteBefore, now.deleteAfter);
       await editor.commitText(committed);
@@ -344,39 +459,31 @@ class WriterController extends ChangeNotifier {
     }
   }
 
-  /// Types [idea] at the cursor (a Finish chip), with a space first when the text before it needs one.
-  Future<void> insertIdea(String idea) async {
-    if (_editing || _disposed || idea.isEmpty) return;
-    _editing = true;
-    try {
-      if (fieldBlocked?.call() ?? false) return onClose?.call();
-      prepareEdit?.call();
-      final char = await editor.getTextBeforeCursor(1);
-      if (_disposed) return;
-      await editor.commitText(finishInsertion(idea, char));
-      afterEdit?.call();
-      onClose?.call();
-    } on Object {
-      // The field went away: nothing to do.
-    } finally {
-      _editing = false;
-    }
-  }
-
   // ---- State ----------------------------------------------------------------------------------------------------
 
   void _clearResult() {
     _sentence = null;
-    _before = '';
     _fixed = '';
     _diff = const [];
-    _ideas = const [];
-    _ideasLoading = false;
+    _fixAlt = null;
+    _styleTexts.clear();
+    _styleStates = const {};
+    _stylesQueued = false;
+    _styleTries.clear();
+  }
+
+  /// Cards that were being made go back to idle (their answer will be ignored).
+  void _stopStyles() {
+    _styleStates = {
+      for (final e in _styleStates.entries)
+        if (e.value != WriterStyleState.working) e.key: e.value,
+    };
   }
 
   void _fail(String code) {
     _errorCode = code;
-    _ideasLoading = false;
+    _stylesQueued = false;
+    _stopStyles();
     _set(WriterView.error);
   }
 
@@ -386,7 +493,7 @@ class WriterController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Stops a running request and frees the model's memory. Call when the strip closes.
+  /// Stops a running request and frees the model's memory. Call when the panel closes.
   @override
   void dispose() {
     if (_disposed) return;

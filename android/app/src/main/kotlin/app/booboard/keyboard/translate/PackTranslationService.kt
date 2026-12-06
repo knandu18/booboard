@@ -58,7 +58,9 @@ internal class PackTranslationService(private val packs: PackStore) : Translatio
 
     private fun engineFor(pack: InstalledPack): OpusMtModel {
         val current = model
-        if (current != null && loadedPackId == pack.manifest.id) return current
+        // The version is part of the key: importing a newer pack with the same id must not keep the old model.
+        val key = "${pack.manifest.id}:${pack.manifest.version}"
+        if (current != null && loadedPackId == key) return current
         release()
         val dir = File(pack.dir, "model")
         val config = MarianConfig.parse(File(dir, "config.json").readText(Charsets.UTF_8))
@@ -66,7 +68,7 @@ internal class PackTranslationService(private val packs: PackStore) : Translatio
         val loaded = OpusMtModel.load(OrtEnvironment.getEnvironment(), dir, config, threads = THREADS)
         timing("loaded model in ${millisSince(started)} ms")
         model = loaded
-        loadedPackId = pack.manifest.id
+        loadedPackId = key
         return loaded
     }
 

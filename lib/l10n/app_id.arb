@@ -54,10 +54,6 @@
     "x-review": true
   },
   "homeAboutSubtitle": "Versi, lisensi, dan kode sumber",
-  "homeImages": "Gambar",
-  "@homeImages": {
-    "x-review": true
-  },
   "homeAboutBooBoard": "Tentang BooBoard",
   "@homeAboutBooBoard": {
     "x-review": true
@@ -70,23 +66,6 @@
   "@websiteNoBrowser": {
     "x-review": true
   },
-  "imagesSoonTitle": "Gambar *segera hadir*",
-  "@imagesSoonTitle": {
-    "x-review": true
-  },
-  "imagesSoonBody": "Buat gambar dari kata-kata Anda, langsung di ponsel ini. Seperti semua hal di BooBoard, fitur ini akan bekerja offline.",
-  "@imagesSoonBody": {
-    "x-review": true
-  },
-  "imagesTitle": "Buat *gambar*",
-  "imagesBody": "Ketik beberapa kata dan BooBoard membuat gambar langsung di ponsel ini. Tidak ada yang online.",
-  "imagesStep1Title": "Dapatkan paket Gambar",
-  "imagesStep1Body": "Di Paket model, ketuk Unduh, lalu Impor. Ukurannya 1,7 GB.",
-  "imagesStep2Title": "Buka Gambar di keyboard",
-  "imagesStep2Body": "Ketuk kisi di kiri bilah saran, lalu tombol gambar.",
-  "imagesStep3Title": "Ketik yang kamu mau, ketuk “Make”",
-  "imagesStep3Body": "Butuh satu atau dua menit. Lalu “Insert”, “Save”, atau “Share”.",
-  "imagesOpenPacks": "Buka Paket model",
   "aboutWebsite": "Situs web",
   "@aboutWebsite": {
     "x-review": true

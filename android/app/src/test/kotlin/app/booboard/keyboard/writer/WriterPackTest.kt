@@ -22,6 +22,20 @@ class WriterPackTest {
     }
 
     @Test
+    fun theMostRecentlyInstalledWriterPackComesFirst() {
+        val root = Files.createTempDirectory("writerpacks").toFile()
+        val old = File(root, "writer-qwen35-0-8b").apply { mkdirs(); setLastModified(1_000_000_000_000) }
+        val new = File(root, "writer-qwen35-2b").apply { mkdirs(); setLastModified(1_000_000_060_000) }
+        assertEquals(listOf(new, old), WriterPack.newestFirst(listOf(old, new)))
+        // Imported in the other order: the old one is the newest folder and is used.
+        old.setLastModified(1_000_000_120_000)
+        assertEquals(listOf(old, new), WriterPack.newestFirst(listOf(old, new)))
+        // Same time: the name that sorts last.
+        old.setLastModified(1_000_000_060_000)
+        assertEquals(listOf(new, old), WriterPack.newestFirst(listOf(old, new)))
+    }
+
+    @Test
     fun theShippedWriterJsonParses() {
         val dir = packDir()
         val c = WriterPack.parse(full, dir, cores = 8)!!

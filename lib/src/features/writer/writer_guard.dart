@@ -8,7 +8,8 @@
 //
 // Rules, in order, for an output that is not just the input:
 //   1. empty                                     -> rejected (empty)
-//   2. starts like an answer ("I can't", "Sorry", "Yes,", "As an AI"...) while the input does not,
+//   2. starts like an answer ("I can't", "Sorry", "Yes,", "As an AI"...) while the input does not (a rewrite may
+//      start with "Sorry" or "I can't" when the input has that word anywhere),
 //      or talks about being an AI                -> rejected (answer)
 //   3. the length is far from the input's        -> rejected (length): 0.6 to 1.7 times the input
 //      (short inputs of under 8 characters: at most 8 characters more or fewer)
@@ -17,11 +18,17 @@
 //   6. the input looks like another language (accents, or common Spanish, French, German... words) and the output
 //      turned into English function words, or lost the accents      -> rejected (language)
 //   7. a number, link, address, @name or #tag of the input is gone   -> rejected (details)
-//   8. two or more words added after the input's last word (a made-up ending) -> those words are cut off
+//   8. a person, name, day or time of the input is gone (he/she/they, "me", "your", a capitalised name, yesterday,
+//      Monday, morning...), see [lostPersonOrFact]                     -> rejected (lost)
+//   9. two or more words added after the input's last word (a made-up ending) -> those words are cut off
+// An "other version" of the sentence (a style: professional, friendly, playful, clearer, shorter) goes through the
+// same rules with `loose: true`: it may be down to 0.4 times as long, may keep only 0.35 of the words, may open with
+// an apology or a "can't" when the typed sentence has one, and a made-up ending (two or more words after the input's
+// last word, in a version that has more words than the input) throws it away instead of being cut off.
 // Nothing here is logged or stored.
 
 /// Why a fix was thrown away.
-enum FixRejection { empty, answer, length, script, overlap, language, details }
+enum FixRejection { empty, answer, length, script, overlap, language, details, lost, ending }
 
 sealed class FixVerdict {
   const FixVerdict();
@@ -45,8 +52,8 @@ final class FixRejected extends FixVerdict {
   final FixRejection reason;
 }
 
-/// Judges [raw], the model's output for [input] (the sentence as typed).
-FixVerdict judgeFix(String input, String raw) {
+/// Judges [raw], the model's output for [input] (the sentence as typed). [loose] is for rewrites (see above).
+FixVerdict judgeFix(String input, String raw, {bool loose = false}) {
   final source = input.trim();
   final out = cleanFixOutput(raw, source);
   if (out.isEmpty) return const FixRejected(FixRejection.empty);
@@ -54,11 +61,12 @@ FixVerdict judgeFix(String input, String raw) {
 
   final inNorm = _normalise(source);
   final outNorm = _normalise(out);
-  if (_looksLikeAnswer(inNorm, outNorm)) return const FixRejected(FixRejection.answer);
+  if (_looksLikeAnswer(inNorm, outNorm, loose: loose)) return const FixRejected(FixRejection.answer);
 
   final inLen = source.length;
   final outLen = out.length;
-  final lengthOk = inLen < 8 ? (outLen - inLen).abs() <= 8 : outLen >= inLen * 0.6 && outLen <= inLen * 1.7;
+  final minLength = loose ? 0.4 : 0.6;
+  final lengthOk = inLen < 8 ? (outLen - inLen).abs() <= 8 : outLen >= inLen * minLength && outLen <= inLen * 1.7;
   if (!lengthOk) return const FixRejected(FixRejection.length);
 
   final inScript = _dominantScript(source);
@@ -69,14 +77,20 @@ FixVerdict judgeFix(String input, String raw) {
 
   final inWords = _words(source);
   final outWords = _words(out);
-  if (inWords.isNotEmpty && keptShare(inWords, outWords) < 0.5) return const FixRejected(FixRejection.overlap);
+  final minShare = loose ? 0.35 : 0.5;
+  if (inWords.isNotEmpty && keptShare(inWords, outWords) < minShare) return const FixRejected(FixRejection.overlap);
 
   if (_languageChanged(source, out, inWords, outWords)) return const FixRejected(FixRejection.language);
   if (!_detailsKept(source, out)) return const FixRejected(FixRejection.details);
+  if (lostPersonOrFact(source, out)) return const FixRejected(FixRejection.lost);
 
-  // 8. The model kept writing after the input's last word (an unfinished "Can we move the meeting to" got
+  // 9. The model kept writing after the input's last word (an unfinished "Can we move the meeting to" got
   //    "... to the meeting room?"). Fix only fixes; finishing is the Finish chips' job. Cut the made-up ending.
   final cut = cutInventedEnding(source, out);
+  // A rewrite moves words around, so there is nothing to cut: it is thrown away when it also got longer.
+  if (cut != null && loose) {
+    return outWords.length > inWords.length ? const FixRejected(FixRejection.ending) : FixAccepted(out);
+  }
   if (cut != null) return cut == source ? const FixUnchanged() : FixAccepted(cut);
   return FixAccepted(out);
 }
@@ -230,10 +244,24 @@ const List<String> _answerStarts = [
 /// Talk about being a program: never part of a fix unless the input said it.
 const List<String> _answerAnywhere = ['as an ai', 'ai assistant', 'language model', 'i am an ai', 'im an ai'];
 
-bool _looksLikeAnswer(String inNorm, String outNorm) {
+/// The word an apology or a refusal start comes from: a rewrite ([judgeFix] with `loose`) may move it to the front
+/// ("sorry i cant help, im swamped" -> "I'm sorry, I can't help this week.") when the typed message has it anywhere.
+const Map<String, List<String>> _movableStarts = {
+  'i cant': ['cant', 'cannot', 'can not'],
+  'i cannot': ['cant', 'cannot', 'can not'],
+  'i can not': ['cant', 'cannot', 'can not'],
+  'im sorry': ['sorry'],
+  'i am sorry': ['sorry'],
+  'sorry': ['sorry'],
+};
+
+bool _looksLikeAnswer(String inNorm, String outNorm, {bool loose = false}) {
   bool startsWith(String text, String phrase) => text == phrase || text.startsWith('$phrase ');
+  bool hasWord(String text, String word) => ' $text '.contains(' $word ');
   for (final phrase in _answerStarts) {
-    if (startsWith(outNorm, phrase) && !startsWith(inNorm, phrase)) return true;
+    if (!startsWith(outNorm, phrase) || startsWith(inNorm, phrase)) continue;
+    if (loose && (_movableStarts[phrase]?.any((w) => hasWord(inNorm, w)) ?? false)) continue;
+    return true;
   }
   for (final phrase in _answerAnywhere) {
     if (outNorm.contains(phrase) && !inNorm.contains(phrase)) return true;
@@ -331,6 +359,111 @@ bool _detailsKept(String input, String output) {
     if (special && t.isNotEmpty && !output.contains(t)) return false;
   }
   return true;
+}
+
+// ---- People and facts that must survive --------------------------------------------------------------------------
+
+/// The forms of one grammatical person. [needed] are the forms that must not get lost: when the input has one of
+/// them, the output must have some form of the person. The others ("I", "we", "you", "u") may go: a shorter message
+/// often drops "I think" or "let you know", but never "me", "my", "him", "her", "they", "your".
+class _Person {
+  const _Person(this.forms, this.needed);
+
+  final Set<String> forms;
+  final Set<String> needed;
+}
+
+const List<_Person> _persons = [
+  _Person(
+    {'i', 'im', 'ive', 'me', 'my', 'mine', 'myself', 'we', 'us', 'our', 'ours', 'ourselves'},
+    {'me', 'my', 'mine', 'myself', 'us', 'our', 'ours', 'ourselves'},
+  ),
+  _Person(
+    {'you', 'u', 'ya', 'your', 'yours', 'yourself', 'ur', 'youre', 'youve', 'yall'},
+    {'your', 'yours', 'yourself', 'ur'},
+  ),
+  _Person({'he', 'him', 'his', 'himself', 'hes'}, {'he', 'him', 'his', 'himself', 'hes'}),
+  _Person({'she', 'her', 'hers', 'herself', 'shes'}, {'she', 'her', 'hers', 'herself', 'shes'}),
+  _Person(
+    {'they', 'them', 'their', 'theirs', 'themselves', 'theyre', 'theyve'},
+    {'they', 'them', 'their', 'theirs', 'themselves', 'theyre', 'theyve'},
+  ),
+];
+
+/// Slang spellings of time words, written the normal way.
+const Map<String, String> _timeSpellings = {
+  'tmrw': 'tomorrow', 'tmr': 'tomorrow', 'tmw': 'tomorrow', 'tomorow': 'tomorrow', '2morrow': 'tomorrow', //
+  '2moro': 'tomorrow', 'yday': 'yesterday', '2day': 'today', 'tonite': 'tonight', '2nite': 'tonight',
+};
+
+/// Times and days that must stay. "evening", "night" and "tonight" count as the same thing.
+const Set<String> _timeWords = {
+  'yesterday', 'today', 'tomorrow', 'morning', 'afternoon', 'noon', 'midnight', 'weekend', 'monday', 'tuesday', //
+  'wednesday', 'thursday', 'friday', 'saturday', 'sunday', 'evening', 'night', 'tonight',
+};
+const Set<String> _eveningWords = {'evening', 'night', 'tonight'};
+
+/// A word the way it is compared: lower case, without a possessive "'s" or other apostrophes ("Yesterday's" ->
+/// "yesterday"), slang time spellings written out.
+String _plain(String word) {
+  final w = word.toLowerCase().replaceAll(RegExp("['’]s\$"), '').replaceAll(RegExp("['’]"), '');
+  return _timeSpellings[w] ?? w;
+}
+
+/// Whether the output lost a person or a fact of the input: a person (he, she, they, "me"/"my", "your": see
+/// [_Person]) that is no longer in the text, a name (a capitalised word that is not the first of its sentence), or
+/// a time or day word. Case does not matter ("mom" -> "Mom"), a possessive does not either ("yesterday's meeting").
+/// Numbers, links and addresses are the job of [_detailsKept].
+bool lostPersonOrFact(String input, String output) {
+  final inLetters = [for (final m in RegExp(r'\p{L}+', unicode: true).allMatches(input.toLowerCase())) m.group(0)!];
+  final outLetters = {for (final m in RegExp(r'\p{L}+', unicode: true).allMatches(output.toLowerCase())) m.group(0)!};
+  for (final person in _persons) {
+    if (inLetters.any(person.needed.contains) && !outLetters.any(person.forms.contains)) return true;
+  }
+
+  final outWords = {for (final m in _wordRe.allMatches(output)) _plain(m.group(0)!)};
+  bool has(String word) => outWords.contains(word);
+
+  for (final m in _wordRe.allMatches(input)) {
+    final word = _plain(m.group(0)!);
+    if (_timeWords.contains(word)) {
+      if (_eveningWords.contains(word) ? !_eveningWords.any(has) : !has(word)) return true;
+    }
+  }
+
+  final names = _names(input);
+  for (final name in names) {
+    if (has(name)) continue;
+    // A possessive typed without the apostrophe ("Johns brother" -> "John's brother"), or a name that was only
+    // spelled better ("Jonathon" -> "Jonathan"), is still there.
+    if (outWords.any((w) => name == '${w}s' || w == '${name}s') && name.length >= 4) continue;
+    if (name.length >= 6 && outWords.any((w) => (w.length - name.length).abs() <= 1 && _editDistance(name, w) <= 1)) {
+      continue;
+    }
+    return true;
+  }
+  return false;
+}
+
+/// The names in [input]: capitalised words that do not start a sentence, written like [_plain]. Nothing when the
+/// message is in Title Case or shouted (most of its words are capitalised), and "I", "OK" or "LOL" are not names.
+List<String> _names(String input) {
+  final candidates = <String>[];
+  var inner = 0;
+  for (final m in _wordRe.allMatches(input)) {
+    final before = input.substring(0, m.start).replaceAll(RegExp(r'[\s"“‘(\[«]+$'), '');
+    if (before.isEmpty || RegExp(r'[.!?…]$').hasMatch(before)) continue;
+    inner++;
+    final raw = m.group(0)!;
+    final first = raw[0];
+    if (first == first.toLowerCase()) continue;
+    final word = _plain(raw);
+    if (const {'i', 'im', 'ive', 'id', 'ill'}.contains(word)) continue;
+    if (raw == raw.toUpperCase() && word.length <= 3) continue;
+    candidates.add(word);
+  }
+  if (inner >= 4 && candidates.length * 10 >= inner * 6) return const [];
+  return candidates;
 }
 
 // ---- Helpers for finishing a sentence ----------------------------------------------------------------------------

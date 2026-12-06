@@ -5,7 +5,8 @@
 // for no suggestions) show the toolbar with every tool working (2026-11-26, no "Private field" chip).
 // A button at the leading edge swaps
 // suggestions for the toolbar at any time; typing brings the suggestions back.
-// Toolbar (2026-11-26): emoji, clipboard, mic, translate, images, writing help (sparkles), themes, settings.
+// While suggestions or chips show, a Writing help (sparkles) button sits at the trailing edge.
+// Toolbar: emoji, clipboard, mic, translate, writing help (sparkles), themes, settings.
 // Text editing and keyboard modes moved to the tools menu: long-press the Settings gear.
 import 'dart:async';
 
@@ -143,13 +144,16 @@ class _SuggestionStripState extends State<SuggestionStrip> {
           // Chips (recent copy, undo) beat next-word predictions, never a word being typed or swiped.
           final typing = state.isComposing || state.fromSwipe || state.autoCorrection != null;
           if (!typing && plain.isNotEmpty) {
-            return _withToggle(_withLeading(lead, _chipRow(plain.take(3).toList())), showingToolbar: false);
+            return _withToggle(
+              _withLeading(lead, _withWriter(_chipRow(plain.take(3).toList()))),
+              showingToolbar: false,
+            );
           }
           final slots = arrangeSlots(state);
           if (slots.every((s) => s == null)) {
             return _withToggle(_withLeading(lead, _toolbar()), showingToolbar: true, canReturn: false);
           }
-          return _withToggle(_withLeading(lead, _slots(state, slots)), showingToolbar: false);
+          return _withToggle(_withLeading(lead, _withWriter(_slots(state, slots))), showingToolbar: false);
         },
       );
     } else {
@@ -198,6 +202,53 @@ class _SuggestionStripState extends State<SuggestionStrip> {
       ],
     );
   }
+
+  /// [child] followed by the Writing help (sparkles) button at the trailing edge, as wide as the toggle at the
+  /// leading edge so the three slots stay centred. Not shown when writing help is off or in password fields.
+  Widget _withWriter(Widget child) {
+    if (hooks.onWriter == null || widget.field.isSensitive) return child;
+    final available = hooks.writerAvailable;
+    if (available == null) return _writerRow(child);
+    return ValueListenableBuilder<bool>(
+      valueListenable: available,
+      builder: (context, on, _) => on ? _writerRow(child) : child,
+    );
+  }
+
+  Widget _writerRow(Widget child) => Row(
+    children: [
+      Expanded(child: child),
+      SizedBox(
+        width: SuggestionStrip.toggleWidth,
+        child: Semantics(
+          button: true,
+          label: 'Writing help',
+          excludeSemantics: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: hooks.onWriter,
+            child: Center(
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Icon(Icons.auto_awesome, size: 22, color: theme.toolbarIcon),
+                  Positioned(
+                    top: -1,
+                    right: -3,
+                    child: Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(shape: BoxShape.circle, color: theme.trailStart),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
 
   Widget _slots(SuggestionBarState state, List<Suggestion?> slots) {
     final autoText = state.autoCorrection?.text;
@@ -430,7 +481,6 @@ class _SuggestionStripState extends State<SuggestionStrip> {
         button(Icons.content_paste, 'Clipboard', hooks.onClipboard),
         if (hooks.onVoice != null && showMic) button(Icons.mic_none, 'Voice typing', hooks.onVoice),
         if (hooks.onTranslate != null) button(Icons.translate, 'Translate', hooks.onTranslate),
-        if (hooks.onImages != null) button(Icons.image_outlined, 'Create images', hooks.onImages, dot: true),
         if (hooks.onWriter != null && showWriter)
           if (widget.field.isPassword)
             button(Icons.auto_awesome, 'Writing help, off in password fields', _showWriterNote, dim: true, lock: true)

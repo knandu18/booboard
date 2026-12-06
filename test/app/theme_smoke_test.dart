@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:booboard/src/app/l10n.dart';
 import 'package:booboard/src/app/about/about_screen.dart';
-import 'package:booboard/src/app/images/images_screen.dart';
 import 'package:booboard/src/app/app_services.dart';
 import 'package:booboard/src/app/screens/feel_screen.dart';
 import 'package:booboard/src/app/screens/home_screen.dart';
@@ -26,7 +25,6 @@ const Map<String, Widget Function()> _screens = {
   'panels': PanelsScreen.new,
   'voice': VoiceScreen.new,
   'about': AboutScreen.new,
-  'images': ImagesScreen.new,
 };
 
 void main() {

@@ -64,7 +64,7 @@ void main() {
       'Panels',
       'Voice',
       'Translation',
-      'Images',
+      'Model packs',
       'Privacy',
       'About BooBoard',
       'booboard.com',
@@ -100,7 +100,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  for (final (label, route) in [('Images', BooBoardRoutes.images), ('About BooBoard', BooBoardRoutes.about)]) {
+  for (final (label, route) in [('Model packs', BooBoardRoutes.packs), ('About BooBoard', BooBoardRoutes.about)]) {
     testWidgets('home opens $route from "$label"', (tester) async {
       disableAnimationsForTest(tester);
       final fakes = AppFakes(

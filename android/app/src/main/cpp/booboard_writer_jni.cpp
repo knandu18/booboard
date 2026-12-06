@@ -2,9 +2,13 @@
 //
 // JNI bridge between app.booboard.keyboard.writer.LlamaNative and the writing-help engine (writer_engine.h). Thin
 // on purpose: the logic lives in writer_engine.cpp. No network code. Prompts and output are never logged.
+// One INFO line per load and per request with numbers only (token counts, milliseconds), so phone speeds can be
+// read with `adb logcat -s BooBoardWriter`. Native logging is not removed by R8, so release builds keep it.
 
+#include <android/log.h>
 #include <jni.h>
 
+#include <chrono>
 #include <cstdint>
 #include <string>
 
@@ -82,13 +86,46 @@ jstring from_utf8(JNIEnv* env, const std::string& text) {
 
 WriterEngine* engine_of(jlong handle) { return reinterpret_cast<WriterEngine*>(static_cast<intptr_t>(handle)); }
 
+constexpr const char* kLogTag = "BooBoardWriter";
+
+using Clock = std::chrono::steady_clock;
+
+long ms_since(Clock::time_point t0) {
+    return static_cast<long>(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t0).count());
+}
+
+const char* result_name(WriterResult r) {
+    switch (r) {
+        case WriterResult::Ok: return "ok";
+        case WriterResult::Cancelled: return "stopped";
+        default: return "error";
+    }
+}
+
+// Numbers only: never the prompt, the output or the model path.
+void log_request(const WriterEngine& engine, WriterResult result, long total_ms, int max_tokens) {
+    const booboard::WriterStats& s = engine.stats();
+    const double tps = s.decode_ms > 0 ? s.generated_tokens * 1000.0 / s.decode_ms : 0.0;
+    __android_log_print(ANDROID_LOG_INFO, kLogTag,
+                        "timing %s total=%ldms prefix=%dtok/%s/%.0fms prompt=%dtok/%.0fms gen=%d/%dtok/%.0fms "
+                        "(%.1f tok/s) cache=%zu/%zuMB",
+                        result_name(result), total_ms, s.prefix_tokens,
+                        s.prefix_tokens == 0 ? "none" : (s.prefix_reused ? "reused" : "built"), s.prefix_ms,
+                        s.prompt_tokens, s.prompt_ms, s.generated_tokens, max_tokens, s.decode_ms, tps,
+                        engine.cached_prefix_count(), engine.state_snapshot_bytes() >> 20);
+}
+
 }  // namespace
 
 extern "C" {
 
 JNIEXPORT jlong JNICALL Java_app_booboard_keyboard_writer_LlamaNative_nativeLoad(
         JNIEnv* env, jclass, jstring model_path, jint threads, jint context_size) {
+    const auto t0 = Clock::now();
     std::unique_ptr<WriterEngine> engine = WriterEngine::load(to_utf8(env, model_path), threads, context_size);
+    __android_log_print(ANDROID_LOG_INFO, kLogTag, "timing load %s %ldms threads=%d context=%d",
+                        engine ? "ok" : "failed", ms_since(t0), static_cast<int>(threads),
+                        static_cast<int>(context_size));
     return static_cast<jlong>(reinterpret_cast<intptr_t>(engine.release()));
 }
 
@@ -104,7 +141,10 @@ JNIEXPORT jint JNICALL Java_app_booboard_keyboard_writer_LlamaNative_nativeGener
     request.temperature = temperature;
     request.seed = seed;
     request.stop_at_newline = stop_at_newline == JNI_TRUE;
-    return static_cast<jint>(engine->generate(request));
+    const auto t0 = Clock::now();
+    const WriterResult result = engine->generate(request);
+    log_request(*engine, result, ms_since(t0), request.max_tokens);
+    return static_cast<jint>(result);
 }
 
 JNIEXPORT jstring JNICALL Java_app_booboard_keyboard_writer_LlamaNative_nativeLastText(

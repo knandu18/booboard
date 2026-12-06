@@ -96,7 +96,7 @@ class _HomeScreenState extends State<HomeScreen> {
       (Icons.dashboard_customize_outlined, l10n.settingsPanels, BooBoardRoutes.panels),
       (Icons.mic_none_outlined, l10n.settingsVoice, BooBoardRoutes.voice),
       (Icons.translate, l10n.settingsTranslation, BooBoardRoutes.translate),
-      (Icons.image_outlined, l10n.homeImages, BooBoardRoutes.images),
+      (Icons.download_for_offline_outlined, l10n.settingsModelPacks, BooBoardRoutes.packs),
     ];
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: overlayOnLime(darkPage: colors.dark),

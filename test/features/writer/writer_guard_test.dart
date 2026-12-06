@@ -215,6 +215,215 @@ void main() {
     });
   });
 
+  group('other versions (loose)', () {
+    const typed = 'i was wondering if you could maybe send me the file when you get a chance';
+
+    test('a much shorter version passes (down to 0.4 times as long), the strict rules would drop it', () {
+      const short = 'Could you send me the file soon?';
+      expect(judgeFix(typed, short), isA<FixRejected>());
+      expect(judgeFix(typed, short, loose: true), isA<FixAccepted>());
+    });
+
+    test('a clearer version with a few new words passes', () {
+      final v = judgeFix('can u tell me were the station is', 'Could you tell me where the station is?', loose: true);
+      expect((v as FixAccepted).text, 'Could you tell me where the station is?');
+    });
+
+    test('the typed sentence back is "unchanged", so it is not a version', () {
+      expect(judgeFix(typed, typed, loose: true), isA<FixUnchanged>());
+    });
+
+    test('still too short or too little kept: dropped', () {
+      expect(((judgeFix(typed, 'Send me the file.', loose: true)) as FixRejected).reason, FixRejection.length);
+      expect(
+        (judgeFix(
+          'please call me back when you get this',
+          'Dial my number soon, thanks.',
+          loose: true,
+        ) as FixRejected).reason,
+        FixRejection.overlap,
+      );
+    });
+
+    test('answers, other languages and lost details are dropped as before', () {
+      expect(
+        (judgeFix(typed, "I can't send files, sorry about that.", loose: true) as FixRejected).reason,
+        FixRejection.answer,
+      );
+      expect(
+        (judgeFix('call me at 5 tomorrow', 'Please call me tomorrow.', loose: true) as FixRejected).reason,
+        FixRejection.details,
+      );
+    });
+
+    test('a version that moves the words around and got shorter is not a made-up ending', () {
+      const input = 'i has went to the store yesterday and buyed some apple';
+      expect(judgeFix(input, 'I bought some apples at the store yesterday.', loose: true), isA<FixAccepted>());
+    });
+
+    test('a made-up ending drops the version (it is not cut, a rewrite moves words around)', () {
+      const input = 'i has went to the store yesterday and buyed some apple';
+      const out = 'I went to the store yesterday and bought some apples at the big mall.';
+      expect(judgeFix(input, out), isA<FixAccepted>(), reason: 'the strict rules cut the ending');
+      expect((judgeFix(input, out, loose: true) as FixRejected).reason, FixRejection.ending);
+    });
+
+    test('an apology or a "cant" the user typed may open a version, but not one the user did not type', () {
+      const input = 'im sorry i cant come tonight';
+      const out = "I'm sorry, but I can't make it tonight.";
+      expect(judgeFix(input, out, loose: true), isA<FixAccepted>());
+      expect(
+        (judgeFix('send me the file', "Sorry, I can't send you the file.", loose: true) as FixRejected).reason,
+        FixRejection.answer,
+      );
+    });
+  });
+
+  group('people and facts must stay (seen on the phone: "him" was dropped)', () {
+    const typed = 'me and him was late for the meeting yesterday and the boss dont like it';
+
+    FixRejection? why(String input, String out, {bool loose = true}) {
+      final v = judgeFix(input, out, loose: loose);
+      return v is FixRejected ? v.reason : null;
+    }
+
+    test('both versions that lost "him" are thrown away', () {
+      expect(why(typed, "I was late for the meeting yesterday, and the boss doesn't like it."), FixRejection.lost);
+      expect(why(typed, "I was late for yesterday's meeting, and the boss doesn't like it."), FixRejection.lost);
+      expect(
+        why(typed, "I was late for the meeting yesterday, and the boss doesn't like it.", loose: false),
+        FixRejection.lost,
+      );
+    });
+
+    test('versions that keep every person and fact pass', () {
+      for (final out in [
+        "He and I were late for the meeting yesterday, and the boss doesn't like it.",
+        "He and I were late for yesterday's meeting, and the boss doesn't like it.",
+        "He and I were late to yesterday's meeting and the boss is unhappy.",
+        "He and I were late yesterday, and the boss isn't happy.",
+      ]) {
+        expect(why(typed, out), isNull, reason: out);
+      }
+    });
+
+    test('the examples of the prompt pass', () {
+      expect(why('me and him was late to class', 'He and I were late to class.'), isNull);
+      expect(
+        why(
+          'me and my sister went to the shop and bought some milk and bread for mom',
+          'My sister and I bought milk and bread for Mom at the shop.',
+        ),
+        isNull,
+      );
+      expect(
+        why(
+          'she told me that her brother and her was going to move to chicago in june',
+          'She told me she and her brother are moving to Chicago in June.',
+        ),
+        isNull,
+      );
+    });
+
+    test('he, she, they, "me", "my" and "your" must stay in some form', () {
+      expect(why('she said he can come', 'She said they can come.'), FixRejection.lost);
+      expect(why('she said he can come', 'She said he can come, too.'), isNull);
+      expect(why('tell them that i will call', 'Tell everyone that I will call.'), FixRejection.lost);
+      expect(why('they said their dog is sick', 'They said the dog is sick.'), isNull, reason: 'they is still there');
+      expect(why('i love my dog so much', 'I love the dog so much.'), isNull, reason: 'I is still there');
+      expect(why('thanks for your help with my car', 'Thanks for the help with my car.'), FixRejection.lost);
+      expect(why('send me the file when your free', "Send me the file when you're free."), isNull);
+      expect(why('whats he doing here', "What's he doing here?", loose: false), isNull);
+      expect(why('im sure hes fine', "I'm sure he's fine."), isNull);
+    });
+
+    test('"I", "we" and "you" may go in a shorter version (I think, let you know)', () {
+      expect(
+        why(
+          'I just wanted to let you know that the meeting is a little bit late today',
+          'The meeting is a little late today.',
+        ),
+        isNull,
+      );
+      expect(
+        why('I hope you are doing well and enjoying the sun', 'Hope you are doing well and enjoying the sun.'),
+        isNull,
+      );
+      expect(
+        why('we went to the beach and then we got some ice cream', 'Went to the beach and got some ice cream.'),
+        isNull,
+      );
+    });
+
+    test(
+      'a name must stay (any case, a possessive does not matter), a name at the start of a sentence is not known',
+      () {
+        expect(
+          why('tell Sarah the meeting is moved to room five', 'Tell her the meeting is moved to room five.'),
+          FixRejection.lost,
+        );
+        expect(why('i saw John at the store with Mary', 'I saw John at the store.'), FixRejection.lost);
+        expect(why('i saw John at the store with Mary', 'I saw john at the store with mary.'), isNull);
+        expect(why('i met Alex and Johns brother at the gym', "I met Alex and John's brother at the gym."), isNull);
+        expect(why('we are going to Paris with Tom next month', 'We are going to Paris with Tom next month.'), isNull);
+        expect(
+          why('we are going to Paris with Tom next month', 'We are going to France with Tom next month.'),
+          FixRejection.lost,
+        );
+        expect(
+          why('my sister called and I told Mom the news', 'My sister called and I told her the news.'),
+          FixRejection.lost,
+        );
+      },
+    );
+
+    test('a name written better is still there, Title Case and shouting are not names', () {
+      expect(
+        why('i talked to Jonathon about the plan yesterday', 'I talked to Jonathan about the plan yesterday.'),
+        isNull,
+      );
+      expect(why('Please Call Me Back When You Get This', 'Please call me back when you see this.'), isNull);
+      expect(why('please call me back when you get this OK', 'Please call me back when you get this.'), isNull);
+    });
+
+    test('days and times must stay, slang spellings are written out', () {
+      expect(
+        why('lets meet on monday at the cafe near the park', 'Let us meet at the cafe near the park.'),
+        FixRejection.lost,
+      );
+      expect(
+        why('lets meet on monday at the cafe near the park', 'Lets meet on Monday at the cafe near the park.'),
+        isNull,
+      );
+      expect(
+        why('im free tmrw morning for the call with the team', "I'm free tomorrow morning for the call with the team."),
+        isNull,
+      );
+      expect(
+        why('im free tmrw morning for the call with the team', "I'm free for the call with the team tomorrow."),
+        FixRejection.lost,
+      );
+      expect(
+        why('im free tmrw morning for the call with the team', "I'm free for the call with the team in the morning."),
+        FixRejection.lost,
+      );
+      expect(why('whos coming to the party tonight', "Who's coming to the party this evening?", loose: false), isNull);
+      expect(
+        why('the meeting was moved to friday', 'The meeting was moved to the next day, I think.'),
+        FixRejection.lost,
+      );
+      expect(why('i was late today and yesterday too', 'I was late today.'), FixRejection.lost);
+    });
+
+    test('words that only look like facts are fine: capitals at the start, "I", the plain fix', () {
+      expect(why('Yesterday i went home and I slept', 'I went home yesterday and slept.'), isNull);
+      expect(
+        judgeFix('me and him was late for the meeting', 'He and I were late for the meeting.'),
+        isA<FixAccepted>(),
+      );
+    });
+  });
+
   test('keptShare counts a spelling fix as kept', () {
     expect(keptShare(['recieve', 'the', 'package'], ['receive', 'the', 'package']), 1);
     expect(keptShare(['hello', 'there'], ['goodbye', 'now']), 0);

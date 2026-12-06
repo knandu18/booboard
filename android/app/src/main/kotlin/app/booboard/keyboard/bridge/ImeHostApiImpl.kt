@@ -17,10 +17,12 @@ import android.view.inputmethod.InputMethodManager
 import app.booboard.keyboard.SettingsActivity
 import app.booboard.keyboard.ime.ClipReader
 import app.booboard.keyboard.ime.BooBoardImeService
-import app.booboard.keyboard.images.ImageEvents
-import app.booboard.keyboard.images.ImagesClient
-import app.booboard.keyboard.images.ImagesShare
+import app.booboard.keyboard.packs.PackException
+import app.booboard.keyboard.packs.PackImportActivity
+import app.booboard.keyboard.packs.PackLinks
+import app.booboard.keyboard.packs.PackSources
 import app.booboard.keyboard.packs.PackStore
+import app.booboard.keyboard.packs.StoreCatalog
 import app.booboard.keyboard.writer.WriterAvailabilityCheck
 import app.booboard.keyboard.writer.WriterClient
 import app.booboard.keyboard.translate.TranslationException
@@ -255,38 +257,6 @@ internal class ImeHostApiImpl(private val service: BooBoardImeService) : ImeHost
 
     override fun cancelVoice() = voice.cancel()
 
-    // ---- Images (the `:images` helper process, see ImagesClient) -------------------
-
-    private var imagesClient: ImagesClient? = null
-    private val images: ImagesClient
-        get() = imagesClient ?: ImagesClient(
-            service.applicationContext,
-            packs,
-            ImageEvents { event -> service.flutterApi?.onImageEvent(event) {} },
-        ).also { imagesClient = it }
-
-    override suspend fun makeImage(request: ImageRequestMessage): ImageStartStatus = images.make(request)
-
-    override fun stopImage() {
-        imagesClient?.stop()
-    }
-
-    private val imagesShare by lazy { ImagesShare(service.applicationContext) }
-
-    override fun insertImage(path: String): ImageInsertStatus =
-        imagesShare.insert(service.currentInputConnection, service.currentInputEditorInfo, path)
-
-    override fun saveImage(path: String): Boolean = imagesShare.save(path)
-
-    /** The keyboard hides itself once the sheet is up, so the sheet is never covered or fighting it for focus. */
-    override fun shareImage(path: String) {
-        if (imagesShare.share(path)) service.requestHideSelf(0)
-    }
-
-    override fun openImageReportPage() {
-        imagesShare.openReportPage()
-    }
-
     // ---- Writing help (the `:writer` helper process, see WriterClient) --------------------------------
 
     private val writerCheck by lazy { WriterAvailabilityCheck(service.applicationContext, packs) }
@@ -331,13 +301,34 @@ internal class ImeHostApiImpl(private val service: BooBoardImeService) : ImeHost
         translateThread.executor.execute { translator.release() }
     }
 
+    // ---- Model packs from the keyboard (download link and import screen) ---------------------------
+
+    override fun storePackIds(): List<String> = StoreCatalog.idsFor(PackSources.forBuild(service.applicationContext))
+
+    override fun openPackDownload(fileName: String) = try {
+        PackLinks.open(service, fileName)
+    } catch (e: PackException) {
+        throw FlutterError(e.code, e.message, null)
+    }
+
+    override fun openPackImport(fileName: String) {
+        val intent = Intent(service, PackImportActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(PackImportActivity.EXTRA_FILE_NAME, fileName)
+        try {
+            service.startActivity(intent)
+        } catch (e: Exception) {
+            Log.w(TAG, "pack import screen failed to start: ${e.javaClass.simpleName}")
+            throw FlutterError("failed", e.javaClass.simpleName, null)
+        }
+    }
+
     /** Engine stopped or memory is low: free native models. */
     internal fun releaseNative(stopping: Boolean) {
         if (stopping) voice.cancel()
         voice.release()
         releaseTranslator()
         // The helper keeps its own model; the keyboard only lets it go (it ends the helper process when idle).
-        if (stopping) imagesClient?.release() else imagesClient?.releaseIfIdle()
         if (stopping) writerClient?.release() else writerClient?.releaseIfIdle()
     }
 

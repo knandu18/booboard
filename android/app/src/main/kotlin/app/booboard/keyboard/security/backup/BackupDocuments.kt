@@ -137,8 +137,8 @@ internal object PickerStart {
     fun startsInDownloads(mimeTypes: List<String>): Boolean = BOOPACK_MIME in mimeTypes
 }
 
-/** ACTION_OPEN_DOCUMENT restricted to the given MIME types. */
-private object OpenDocumentContract : ActivityResultContract<List<String>, Uri?>() {
+/** ACTION_OPEN_DOCUMENT restricted to the given MIME types. Also used by the keyboard's pack import screen. */
+internal object OpenDocumentContract : ActivityResultContract<List<String>, Uri?>() {
     override fun createIntent(context: Context, input: List<String>): Intent {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)

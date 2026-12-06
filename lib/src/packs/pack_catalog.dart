@@ -68,20 +68,13 @@ const List<CatalogPack> kPackCatalog = [
     sizeBytes: 20267770,
     dictionaryLanguage: 'ja',
   ),
-  // Writing help and Images run only on 64-bit phones (arm64 and x86_64 APKs carry the engines).
+  // Writing help runs only on 64-bit phones (arm64 and x86_64 APKs carry the engine).
   CatalogPack(
-    id: 'writer-qwen35-0-8b',
+    id: 'writer-qwen3-0-6b-v2',
     kind: PackKind.writer,
-    name: 'Writing help: fix and finish sentences (Qwen3.5 0.8B; 64-bit phones)',
-    fileName: 'writer-qwen35-0-8b.boopack',
-    sizeBytes: 563048490,
-  ),
-  CatalogPack(
-    id: 'images-lcm-dreamshaper-v7',
-    kind: PackKind.image,
-    name: 'Images: pictures from your words (LCM Dreamshaper v7; 64-bit phones)',
-    fileName: 'images-lcm-dreamshaper-v7.boopack',
-    sizeBytes: 1725390882,
+    name: 'Writing help: fix and rewrite sentences (Qwen3 0.6B tuned for BooBoard; 64-bit phones)',
+    fileName: 'writer-qwen3-0-6b-v2.boopack',
+    sizeBytes: 381578672,
   ),
 ];
 
@@ -91,4 +84,21 @@ CatalogPack? catalogTranslation(String pairKey) {
     if (p.translationPair == pairKey) return p;
   }
   return null;
+}
+
+/// The published pack with [id], or null.
+CatalogPack? catalogPackById(String id) {
+  for (final p in kPackCatalog) {
+    if (p.id == id) return p;
+  }
+  return null;
+}
+
+/// A download size in plain words for the keyboard's panels: "1.3 GB", "116 MB", "38 KB" (decimal units, like the
+/// size a browser shows for the file).
+String formatPackSize(int bytes) {
+  if (bytes >= 1000 * 1000 * 1000) return '${(bytes / (1000 * 1000 * 1000)).toStringAsFixed(1)} GB';
+  if (bytes >= 1000 * 1000) return '${(bytes / (1000 * 1000)).round()} MB';
+  if (bytes >= 1000) return '${(bytes / 1000).round()} KB';
+  return '$bytes B';
 }

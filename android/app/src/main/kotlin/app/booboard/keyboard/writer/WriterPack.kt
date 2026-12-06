@@ -40,11 +40,23 @@ object WriterPack {
     private val MODEL_RE = Regex("[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*")
     private val TEMPLATE_RE = Regex("[a-z0-9_]{1,$MAX_TEMPLATE}")
 
-    /** The first installed pack of kind `writer` with a valid `writer.json` and its model file; else null. */
+    /**
+     * The installed pack of kind `writer` with a valid `writer.json` and its model file; else null. With more than
+     * one (an older pack kept after a newer one was imported, e.g. writer-qwen35-0-8b next to writer-qwen35-2b),
+     * the most recently installed one is used: the list order is by folder name, which would favour the old one.
+     */
     fun find(packs: PackStore, cores: Int = Runtime.getRuntime().availableProcessors()): WriterConfig? {
-        val pack = packs.find(PackManifest.KIND_WRITER, emptyList()) ?: return null
-        return read(pack.dir, cores, fallbackName = pack.manifest.name)
+        val writers = packs.list().filter { it.manifest.kind == PackManifest.KIND_WRITER }
+        for (pack in newestFirst(writers.map { it.dir })) {
+            val owner = writers.first { it.dir == pack }
+            read(pack, cores, fallbackName = owner.manifest.name)?.let { return it }
+        }
+        return null
     }
+
+    /** Pack folders, the most recently installed first (ties: the name that sorts last first). */
+    fun newestFirst(dirs: List<File>): List<File> =
+        dirs.sortedWith(compareByDescending<File> { it.lastModified() }.thenByDescending { it.name })
 
     /** Reads `writer.json` from the pack folder [dir]; null when it is missing, malformed or points to no model. */
     fun read(dir: File, cores: Int, fallbackName: String = ""): WriterConfig? {

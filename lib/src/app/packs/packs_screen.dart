@@ -294,7 +294,6 @@ class _PacksScreenState extends State<PacksScreen> {
         final voice = packs.where((p) => p.kind == PackKind.voice).toList();
         final translation = packs.where((p) => p.kind == PackKind.translation).toList();
         final dictionaries = packs.where((p) => p.kind == PackKind.dictionary).toList();
-        final images = packs.where((p) => p.kind == PackKind.image).toList();
         final writers = packs.where((p) => p.kind == PackKind.writer).toList();
         final total = packs.fold<int>(0, (sum, p) => sum + p.sizeBytes);
         final installedIds = {for (final p in packs) p.id};
@@ -419,13 +418,7 @@ class _PacksScreenState extends State<PacksScreen> {
                     ]
                   : [for (final p in dictionaries) _PackTile(pack: p, onDelete: () => _delete(p))],
             ),
-            // Only once an image pack is installed: until Images ships, the page looks as before.
-            if (images.isNotEmpty)
-              SettingsGroup(
-                title: l10n.homeImages,
-                children: [for (final p in images) _PackTile(pack: p, onDelete: () => _delete(p))],
-              ),
-            // Same for writing help (the sparkles button in the keyboard).
+            // Only once a writing help pack is installed (the sparkles button in the keyboard).
             if (writers.isNotEmpty)
               SettingsGroup(
                 title: kWriterFeatureName,
@@ -484,7 +477,6 @@ IconData packKindIcon(PackKind kind) => switch (kind) {
   PackKind.voice => Icons.mic_none,
   PackKind.translation => Icons.translate,
   PackKind.dictionary => Icons.menu_book_outlined,
-  PackKind.image => Icons.image_outlined,
   PackKind.writer => Icons.auto_awesome_outlined,
 };
 

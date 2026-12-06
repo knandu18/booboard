@@ -50,7 +50,7 @@ class WriterSupportTest {
     fun noLibrariesMeansNoEngine() {
         assertFalse(WriterSupport.engineInApk(emptySet(), listOf("arm64-v8a")))
         assertFalse(WriterSupport.engineInApk(libs, emptyList()))
-        assertFalse(WriterSupport.engineInApk(setOf("lib/arm64-v8a/libbooboard_images.so"), listOf("arm64-v8a")))
+        assertFalse(WriterSupport.engineInApk(setOf("lib/arm64-v8a/libbooboard_other.so"), listOf("arm64-v8a")))
     }
 
     @Test

@@ -20,7 +20,7 @@ import '../input/input_controller.dart';
 import '../keyboard_session.dart';
 import '../view/keyboard_hooks.dart';
 
-export '../input/input_controller.dart' show KeyRedirect, SuggestionDecorator, SuggestionQuery;
+export '../input/input_controller.dart' show KeyRedirect, SuggestionDecorator, SuggestionQuery, SwipeKeyRedirect;
 export '../view/keyboard_hooks.dart' show KeyboardHooks;
 
 // ---------------------------------------------------------------------------

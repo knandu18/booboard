@@ -28,15 +28,22 @@ internal fun PackOffer.toMessage() = PackOfferMessage(
     },
 )
 
+/**
+ * The Dart-side kind of a manifest kind string. [PackManifest.parse] refuses every other kind, so an installed pack
+ * never has an unknown one; if one ever reaches here it is a bug and fails loudly instead of showing up as a
+ * translation pack.
+ */
+internal fun packKindMessage(kind: String): PackKind = when (kind) {
+    PackManifest.KIND_VOICE -> PackKind.VOICE
+    PackManifest.KIND_TRANSLATION -> PackKind.TRANSLATION
+    PackManifest.KIND_DICTIONARY -> PackKind.DICTIONARY
+    PackManifest.KIND_WRITER -> PackKind.WRITER
+    else -> throw IllegalArgumentException("unknown pack kind")
+}
+
 internal fun InstalledPack.toMessage() = PackInfoMessage(
     id = manifest.id,
-    kind = when (manifest.kind) {
-        PackManifest.KIND_VOICE -> PackKind.VOICE
-        PackManifest.KIND_DICTIONARY -> PackKind.DICTIONARY
-        PackManifest.KIND_IMAGE -> PackKind.IMAGE
-        PackManifest.KIND_WRITER -> PackKind.WRITER
-        else -> PackKind.TRANSLATION
-    },
+    kind = packKindMessage(manifest.kind),
     name = manifest.name,
     version = manifest.version.toLong(),
     languages = manifest.languages,

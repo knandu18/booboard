@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Only the pictures BooBoard makes (cache/images/). Nothing else of the app's storage is shareable. -->
-<paths>
-    <cache-path name="images" path="images/" />
-</paths>

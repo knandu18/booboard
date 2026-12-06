@@ -317,10 +317,12 @@ class KeyboardViewController {
 
   bool _canSwipe(_Touch t) {
     if (!_s.swipe.enabled || _touches.length != 1) return false;
-    if (!_input.currentField.allowsSwipe || _input.currentField.isRawKeyMode) return false;
+    final r = _input.redirect.value;
+    // A panel's own box (the translator) takes swiped words whatever the app's field is; a
+    // panel's search box has the keys too, but no swipe typing into it.
+    if (r == null && (!_input.currentField.allowsSwipe || _input.currentField.isRawKeyMode)) return false;
+    if (r != null && r is! SwipeKeyRedirect) return false;
     if (_input.page.value != KeyboardPage.letters) return false;
-    // A panel's search box has the keys: no swipe typing into it.
-    if (_input.redirect.value != null) return false;
     // Chinese and Japanese composers take keys one by one (Wave 4); flick keys never swipe.
     if (_input.composerActive || _isFlickKey(t.key.def)) return false;
     final out = t.key.def.output;

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Writing help: the state machine (no pack, empty, working, result, looks good, error), the requests it makes, the
-// guards on the answers, and Replace / Finish edits, against a mocked host and an in-memory field.
+// guards on the answers, the style cards (the other versions, made one after another right after the fix, in a fixed
+// order), the tuned pack's short prompts, and Replace / version edits, against a mocked host and an
+// in-memory field.
 import 'dart:async';
 import 'dart:math' show min;
 
@@ -26,12 +28,20 @@ WriterResultMessage _status(String status, [String text = '']) =>
     WriterResultMessage(status: status, text: text, millis: 10);
 
 Future<void> _settle() async {
-  for (var i = 0; i < 12; i++) {
+  for (var i = 0; i < 40; i++) {
     await Future<void>.delayed(Duration.zero);
   }
 }
 
-bool _isFix(WriterRequestMessage r) => r.cachePrefix.isNotEmpty;
+bool _isRewrite(WriterRequestMessage r) =>
+    r.prompt.contains('<style>') || r.prompt.contains('Rewrite this message. Style:');
+bool _isFix(WriterRequestMessage r) => !_isRewrite(r) && r.prompt.contains('Correct this message:');
+bool _isFinish(WriterRequestMessage r) => !_isRewrite(r) && !_isFix(r); // finish ideas are gone: none expected
+
+const String _typed = 'i has went to the store yesterday and buyed some apple';
+const String _fixedText = 'I went to the store yesterday and bought some apples.';
+const String _clearer = 'I went to the store yesterday and bought a few apples.';
+const String _shorter = 'I bought some apples at the store yesterday.';
 
 void main() {
   setUpAll(() {
@@ -49,10 +59,14 @@ void main() {
   late List<WriterReplacement> replaced;
   late List<String> events;
 
-  /// Answers fix requests with [fix] and finish requests with the given list (one per call).
-  void answers({Object fix = 'I went to the store yesterday and bought some apples.', List<Object> finish = const []}) {
-    var finishCalls = 0;
+  /// Answers fix requests with [fix] and the style requests with [versions] (one entry per call, in the order
+  /// asked; nothing left means an empty answer).
+  void answers({
+    Object fix = 'I went to the store yesterday and bought some apples.',
+    List<Object> versions = const [],
+  }) {
     var fixCalls = 0;
+    var versionCalls = 0;
 
     when(() => host.writerGenerate(any())).thenAnswer((inv) async {
       final r = inv.positionalArguments.single as WriterRequestMessage;
@@ -65,9 +79,11 @@ void main() {
       if (_isFix(r)) {
         spec = fix is List<Object> ? fix[min(fixCalls, fix.length - 1)] : fix;
         fixCalls++;
+      } else if (_isRewrite(r)) {
+        spec = versionCalls < versions.length ? versions[versionCalls] : '';
+        versionCalls++;
       } else {
-        spec = finishCalls < finish.length ? finish[finishCalls] : '';
-        finishCalls++;
+        spec = '';
       }
       return spec is WriterResultMessage ? spec : _ok(spec as String);
     });
@@ -166,7 +182,7 @@ void main() {
 
   group('the fix', () {
     test('working first, then the fixed sentence with its highlights', () async {
-      answers(finish: const ['for the pie.', 'and some milk.', 'but forgot the bread.']);
+      answers();
       c = make();
       final seen = <WriterView>[];
       c.addListener(() => seen.add(c.view));
@@ -214,14 +230,13 @@ void main() {
       expect(c.original, 'i has went to the store.');
     });
 
-    test('the same text back means "Looks good", with the finish ideas', () async {
-      answers(fix: 'I will see you tomorrow.', finish: const ['at the cafe.']);
+    test('the same text back means "Looks good"', () async {
+      answers(fix: 'I will see you tomorrow.');
       c = make(text: 'I will see you tomorrow.');
       await c.start();
       await _settle();
       expect(c.view, WriterView.looksGood);
       expect(c.fixed, 'I will see you tomorrow.');
-      expect(c.ideas, ['at the cafe.']);
     });
 
     test('an answer instead of a correction is tried again with some randomness, then used if it is good', () async {
@@ -234,13 +249,13 @@ void main() {
       expect(requests.where(_isFix).map((r) => r.seed).toSet().length, 2);
     });
 
-    test('two bad answers: "couldn\'t check this one", and no finish ideas are asked for', () async {
+    test('two bad answers: "couldn\'t check this one", and nothing else is asked for', () async {
       answers(fix: "I can't send files.");
       c = make(text: 'can you send me the file when your free');
       await c.start();
       expect((c.view, c.errorCode, c.canRetry), (WriterView.error, 'failed', true));
       expect(requests, hasLength(kFixAttempts));
-      expect(requests.every(_isFix), isTrue);
+      expect(requests.every(_isFix), isTrue, reason: 'no versions for a failed fix');
     });
 
     test('a translation is thrown away', () async {
@@ -311,87 +326,434 @@ void main() {
     });
   });
 
-  group('finish ideas', () {
-    test('three requests: greedy, then two random ones with different seeds, 16 tokens, new line stops', () async {
-      answers(finish: const ['for the pie.', 'and some milk.', 'but forgot the bread.']);
-      c = make(
-        text: 'I went to the store yesterday and bought some apples',
-        info: _info(bos: '<s>'),
-      );
-      await c.start();
-      await _settle();
-      final finish = requests.where((r) => !_isFix(r)).toList();
-      expect(finish, hasLength(3));
-      expect(finish.map((r) => r.temperature), [0, 0.8, 0.8]);
-      expect(finish.map((r) => r.seed).toSet().length, 3);
-      for (final r in finish) {
-        expect((r.cachePrefix, r.maxTokens, r.stopAtNewline), ('', 16, true));
-        expect(r.prompt, '<s>I went to the store yesterday and bought some apples');
-      }
-    });
-
-    test('the fix shows first, the ideas follow one by one', () async {
-      answers(finish: const ['for the pie.', 'and some milk.', 'but forgot the bread.']);
-      c = make();
-      final shown = <(WriterView, int, bool)>[];
-      c.addListener(() => shown.add((c.view, c.ideas.length, c.ideasLoading)));
-      await c.start();
-      await _settle();
-      final firstResult = shown.indexWhere((s) => s.$1 == WriterView.result);
-      expect(shown[firstResult].$2, 0, reason: 'the fix is on screen before any idea');
-      expect(shown.map((s) => s.$2).toList(), orderedEquals([...shown.map((s) => s.$2)]..sort()));
-      expect(shown.last, (WriterView.result, 3, false));
-    });
-
-    test('each idea is cut at the first sentence end; empty, repeated and echoed ones are dropped', () async {
-      answers(
-        finish: const [
-          'for the pie. Then I went home.',
-          'For the pie.',
-          'I went to the store yesterday and bought some apples',
-        ],
-      );
-      c = make(text: 'I went to the store yesterday and bought some apples');
-      await c.start();
-      await _settle();
-      expect(c.ideas, ['for the pie.']);
-      expect(c.ideasLoading, isFalse);
-    });
-
-    test('a failing idea request ends the list without an error', () async {
-      answers(finish: [_ok('for the pie.'), _status('failed')]);
-      c = make();
+  group('no finish ideas', () {
+    test('after the fix and all the styles, no further request is made', () async {
+      answers(versions: const ['a a.', 'b b.', 'c c.', 'd d.', 'e e.']);
+      c = make(info: _info(template: 'chatml_tuned'));
       await c.start();
       await _settle();
       expect(c.view, WriterView.result);
-      expect(c.ideas, ['for the pie.']);
-      expect(c.ideasLoading, isFalse);
-      expect(requests.where((r) => !_isFix(r)), hasLength(2));
+      expect(requests, hasLength(1 + c.styles.length));
+      expect(requests.where(_isFix), hasLength(1));
+      expect(requests.where(_isFinish), isEmpty);
     });
 
     test('only one request runs at a time', () async {
-      answers(finish: const ['a.', 'b b.', 'c c c.']);
+      answers(versions: const ['a a.', 'b b.', 'c c c.']);
       c = make();
       await c.start();
       await _settle();
       expect(maxInFlight, 1);
     });
+  });
 
-    test('at the start of a paragraph there is nothing to continue', () async {
-      answers(fix: 'Hello.');
-      c = make(text: 'Done\nhello', cursor: 10);
+  group('style cards', () {
+    List<(WriterAltKind, String)> cards() => [for (final a in c.alternatives) (a.kind, a.text)];
+    Map<WriterStyle, WriterStyleState> states() => {for (final st in c.styles) st: c.styleState(st)};
+
+    /// What a request is for, by name: 'fix', 'finish', or the name of the style it asks for.
+    String kindOf(WriterRequestMessage r) => _isFix(r)
+        ? 'fix'
+        : _isRewrite(r)
+        ? WriterStyle.values
+              .firstWhere((s) => r.prompt.contains('Style: ${s.name}') || r.prompt.contains('<style>${s.name}</style>'))
+              .name
+        : 'finish';
+
+    /// Holds every style request until the matching completer in the returned list is completed (the fix is answered at once).
+    List<Completer<WriterResultMessage>> holdStyles() {
+      final held = [for (var i = 0; i < 5; i++) Completer<WriterResultMessage>()];
+      var rewrites = 0;
+      when(() => host.writerGenerate(any())).thenAnswer((inv) {
+        final r = inv.positionalArguments.single as WriterRequestMessage;
+        requests.add(r);
+        if (_isFix(r)) return Future.value(_ok(_fixedText));
+        if (_isRewrite(r)) return held[rewrites++].future;
+        return Future.value(_ok('for the pie.'));
+      });
+      return held;
+    }
+
+    test(
+      'nothing waits for a tap: right after the fix the styles are asked, one after another, in a fixed order',
+      () async {
+        answers(
+          versions: const [
+            'Yesterday I went to the store and purchased some apples.',
+            'I went to the store yesterday and got some lovely apples.',
+            'I went to the store yesterday and got some apples, yay!',
+            _clearer,
+            _shorter,
+          ],
+        );
+        c = make(info: _info(template: 'chatml_tuned'));
+        await c.start();
+        await _settle();
+        expect(requests.map(kindOf), ['fix', 'professional', 'friendly', 'playful', 'clearer', 'shorter']);
+        expect(maxInFlight, 1);
+        expect(c.styles, WriterStyle.values);
+        expect(c.alternatives.map((a) => a.kind), [
+          WriterAltKind.fix,
+          WriterAltKind.professional,
+          WriterAltKind.friendly,
+          WriterAltKind.playful,
+          WriterAltKind.clearer,
+          WriterAltKind.shorter,
+        ]);
+        expect(states().values.toSet(), {WriterStyleState.done});
+        // The fix card keeps its word diff; the others have none.
+        expect(c.alternatives.first.diff, c.diff);
+        expect(c.alternatives.first.diff, isNotEmpty);
+        expect(c.alternatives.skip(1).expand((a) => a.diff), isEmpty);
+      },
+    );
+
+    test(
+      'a pack for a general model writes two styles: Clearer, then Shorter; each request is one greedy try',
+      () async {
+        answers(versions: const [_clearer, _shorter]);
+        c = make(info: _info(bos: '<s>'));
+        expect(c.stylesQueued, isFalse, reason: 'not before the fix');
+        await c.start();
+        await _settle();
+        expect(c.styles, [WriterStyle.clearer, WriterStyle.shorter]);
+        expect(cards(), [
+          (WriterAltKind.fix, _fixedText),
+          (WriterAltKind.clearer, _clearer),
+          (WriterAltKind.shorter, _shorter),
+        ]);
+        final clearer = WriterPrompts.rewrite(
+          template: 'chatml_nothink',
+          bos: '<s>',
+          text: _typed,
+          style: WriterStyle.clearer,
+        )!;
+        final shorter = WriterPrompts.rewrite(
+          template: 'chatml_nothink',
+          bos: '<s>',
+          text: _typed,
+          style: WriterStyle.shorter,
+        )!;
+        final rewrites = requests.where(_isRewrite).toList();
+        expect(rewrites.map((r) => r.prompt), [clearer.prompt, shorter.prompt]);
+        expect(rewrites.map((r) => r.cachePrefix).toSet(), {clearer.cachePrefix}, reason: 'one prefix for both');
+        expect(rewrites.map((r) => (r.temperature, r.stopAtNewline)), [(0, true), (0, true)]);
+        expect(rewrites.map((r) => r.seed).toSet().length, 2);
+        for (final r in rewrites) {
+          expect(r.maxTokens, inInclusiveRange(48, 400));
+        }
+        // A card that shows asks nothing more.
+        await c.askStyle(WriterStyle.clearer);
+        expect(requests.where(_isRewrite), hasLength(2));
+      },
+    );
+
+    test('a tuned pack: short prompts with no cache prefix, for the fix and for all five styles', () async {
+      answers(versions: const ['I went to the store yesterday and got some apples, yay!']);
+      c = make(
+        info: _info(template: 'chatml_tuned', bos: '<s>'),
+      );
       await c.start();
       await _settle();
-      expect(c.view, WriterView.result);
-      expect(requests.where((r) => !_isFix(r)), isNotEmpty, reason: 'the paragraph is "hello"');
-      c.dispose();
-      requests.clear();
-      c = make(text: 'Done\nhello', cursor: 5);
-      await c.start();
-      await _settle();
-      expect(c.view, WriterView.result);
-      expect(requests.where((r) => !_isFix(r)), isEmpty, reason: 'nothing before the cursor in the paragraph');
+      final fix = requests.firstWhere(_isFix);
+      expect(fix.cachePrefix, isEmpty);
+      expect(fix.prompt, WriterPrompts.fix(template: 'chatml_tuned', bos: '<s>', text: _typed)!.prompt);
+      expect(fix.prompt, startsWith('<s><|im_start|>user\nCorrect this message:\n<text>$_typed</text>'));
+      final playful = requests.singleWhere((r) => kindOf(r) == 'playful');
+      expect(playful.cachePrefix, isEmpty);
+      expect(playful.prompt, contains('Rewrite this message. Style: playful\n<text>$_typed</text>'));
+      expect(requests.where(_isRewrite), hasLength(5));
     });
+
+    test('a style the pack cannot write is never asked', () async {
+      answers(versions: const [_clearer]);
+      c = make();
+      await c.start();
+      await _settle();
+      requests.clear();
+      await c.askStyle(WriterStyle.playful);
+      expect(requests, isEmpty);
+      expect(c.styleState(WriterStyle.playful), WriterStyleState.idle);
+      expect(c.styleText(WriterStyle.playful), isNull);
+    });
+
+    test(
+      'a card that is not ready is a placeholder in its place; the cards fill in as they arrive, in order',
+      () async {
+        final held = holdStyles();
+        c = make();
+        unawaited(c.start());
+        await _settle();
+        // The fix shows, the first style is being made, the second waits its turn.
+        expect(c.view, WriterView.result);
+        expect(c.stylesQueued, isTrue);
+        expect(states(), {WriterStyle.clearer: WriterStyleState.working, WriterStyle.shorter: WriterStyleState.idle});
+        expect(cards(), [(WriterAltKind.fix, _fixedText)]);
+        expect(requests.where(_isRewrite), hasLength(1), reason: 'one at a time');
+        held[0].complete(_ok(_clearer));
+        await _settle();
+        expect(states(), {WriterStyle.clearer: WriterStyleState.done, WriterStyle.shorter: WriterStyleState.working});
+        expect(cards(), [(WriterAltKind.fix, _fixedText), (WriterAltKind.clearer, _clearer)]);
+        held[1].complete(_ok(_shorter));
+        await _settle();
+        expect(states().values.toSet(), {WriterStyleState.done});
+        expect(cards().map((e) => e.$1), [WriterAltKind.fix, WriterAltKind.clearer, WriterAltKind.shorter]);
+      },
+    );
+
+    test('a card that is tried again later takes its own place, not the end', () async {
+      answers(versions: [_status('failed'), _shorter, _clearer]);
+      c = make();
+      await c.start();
+      await _settle();
+      expect(states(), {WriterStyle.clearer: WriterStyleState.none, WriterStyle.shorter: WriterStyleState.done});
+      expect(cards(), [(WriterAltKind.fix, _fixedText), (WriterAltKind.shorter, _shorter)]);
+      await c.askStyle(WriterStyle.clearer);
+      expect(cards(), [
+        (WriterAltKind.fix, _fixedText),
+        (WriterAltKind.clearer, _clearer),
+        (WriterAltKind.shorter, _shorter),
+      ]);
+    });
+
+    test('a version that reads like the fix, or like the typed sentence, is still a card', () async {
+      answers(
+        fix: _fixedText,
+        versions: const [
+          // The fix again, only in lower case and without the full stop.
+          'i went to the store yesterday and bought some apples',
+          _typed,
+        ],
+      );
+      c = make();
+      await c.start();
+      await _settle();
+      expect(states().values.toSet(), {WriterStyleState.done});
+      expect(cards(), [
+        (WriterAltKind.fix, _fixedText),
+        (WriterAltKind.clearer, 'i went to the store yesterday and bought some apples'),
+        (WriterAltKind.shorter, _typed),
+      ]);
+      c.dispose();
+      answers(versions: const [_fixedText, _fixedText]);
+      c = make();
+      await c.start();
+      await _settle();
+      expect(cards(), [
+        (WriterAltKind.fix, _fixedText),
+        (WriterAltKind.clearer, _fixedText),
+        (WriterAltKind.shorter, _fixedText),
+      ]);
+    });
+
+    test('the guards apply: an answer, a made-up ending and a translation never become cards', () async {
+      answers(
+        versions: const [
+          'Sure! Here is your message.',
+          'I went to the store yesterday and bought some apples at the big mall.',
+          "Je suis allé au magasin hier et j'ai acheté des pommes.",
+          '',
+          '   ',
+        ],
+      );
+      c = make(info: _info(template: 'chatml_tuned'));
+      await c.start();
+      await _settle();
+      expect(cards(), [(WriterAltKind.fix, _fixedText)]);
+      expect(states().values.toSet(), {WriterStyleState.none});
+      expect(c.view, WriterView.result, reason: 'no error: only the cards say so');
+    });
+
+    test('an apology the user typed may stay in a style version (loose guards)', () async {
+      answers(fix: "I'm sorry, I can't come tonight.", versions: const ["I'm sorry, but I can't make it tonight."]);
+      c = make(
+        text: 'im sorry i cant come tonight',
+        info: _info(template: 'chatml_tuned'),
+      );
+      await c.start();
+      await _settle();
+      expect(c.styleText(WriterStyle.professional), "I'm sorry, but I can't make it tonight.");
+    });
+
+    test('a shorter version may be much shorter than the typed sentence', () async {
+      const long = 'i was wondering if you could maybe send me the file when you get a chance';
+      answers(
+        fix: 'I was wondering if you could maybe send me the file when you get a chance.',
+        versions: const ['', 'Could you send me the file when you can?'],
+      );
+      c = make(text: long);
+      await c.start();
+      await _settle();
+      expect(c.alternatives.map((a) => a.kind), [WriterAltKind.fix, WriterAltKind.shorter]);
+    });
+
+    test('a failing request: its card says so, with no error, and the next style is still made', () async {
+      answers(versions: [_status('failed'), _shorter]);
+      c = make();
+      await c.start();
+      await _settle();
+      expect(c.view, WriterView.result);
+      expect(states(), {WriterStyle.clearer: WriterStyleState.none, WriterStyle.shorter: WriterStyleState.done});
+      expect(cards(), [(WriterAltKind.fix, _fixedText), (WriterAltKind.shorter, _shorter)]);
+    });
+
+    test('a tap on a card with no good version tries again with some randomness', () async {
+      answers(versions: [_status('failed'), _shorter, _clearer]);
+      c = make();
+      await c.start();
+      await _settle();
+      expect(c.styleState(WriterStyle.clearer), WriterStyleState.none);
+      await c.askStyle(WriterStyle.clearer);
+      expect(c.styleState(WriterStyle.clearer), WriterStyleState.done);
+      final tries = requests.where((r) => _isRewrite(r) && r.prompt.contains('clearer')).toList();
+      expect(tries.map((r) => r.temperature), [0, 0.5]);
+      expect(tries.first.seed, isNot(tries.last.seed));
+      // Another miss stays a card to tap again.
+      c.dispose();
+      answers(versions: [_status('failed'), _shorter, _status('failed')]);
+      c = make();
+      await c.start();
+      await _settle();
+      await c.askStyle(WriterStyle.clearer);
+      expect(c.styleState(WriterStyle.clearer), WriterStyleState.none);
+    });
+
+    test('"Looks good" gets the cards too; the typed sentence is not a version', () async {
+      answers(fix: 'I will see you tomorrow.', versions: const ['I will see you tomorrow', 'See you tomorrow.']);
+      c = make(text: 'I will see you tomorrow.');
+      await c.start();
+      await _settle();
+      expect(c.view, WriterView.looksGood);
+      expect(c.stylesReady, isTrue);
+      expect(cards().map((e) => e.$1), [WriterAltKind.clearer, WriterAltKind.shorter]);
+      expect(cards().last.$2, 'See you tomorrow.');
+    });
+
+    test('before the fix is done, nothing is asked for the styles', () async {
+      final fix = Completer<WriterResultMessage>();
+      when(() => host.writerGenerate(any())).thenAnswer((inv) {
+        final r = inv.positionalArguments.single as WriterRequestMessage;
+        requests.add(r);
+        return _isFix(r) ? fix.future : Future.value(_ok(''));
+      });
+      c = make();
+      final started = c.start();
+      await _settle();
+      expect(c.view, WriterView.working);
+      expect(c.stylesQueued, isFalse);
+      await c.askStyle(WriterStyle.clearer);
+      expect(requests.where(_isRewrite), isEmpty);
+      expect(c.styleState(WriterStyle.clearer), WriterStyleState.idle);
+      fix.complete(_ok(_fixedText));
+      await started;
+    });
+
+    test('no styles are asked when the fix failed', () async {
+      answers(fix: _status('failed'));
+      c = make();
+      await c.start();
+      await _settle();
+      expect(c.view, WriterView.error);
+      expect(requests.where(_isRewrite), isEmpty);
+      expect(c.stylesQueued, isFalse);
+    });
+
+    test('Try again starts over: the cards go, and the styles are asked again with some randomness', () async {
+      answers(versions: const [_clearer, _shorter, _clearer, _shorter]);
+      c = make();
+      await c.start();
+      await _settle();
+      expect(cards(), hasLength(3));
+      requests.clear();
+      final again = c.retry();
+      expect(cards(), isEmpty);
+      expect(states().values.toSet(), {WriterStyleState.idle});
+      await again;
+      await _settle();
+      expect(cards(), hasLength(3));
+      expect(requests.where(_isRewrite).map((r) => r.temperature), [0.5, 0.5]);
+    });
+
+    test('a tap on a card with no good version waits for the card being made: one request at a time', () async {
+      answers(versions: [_status('failed'), _shorter, _clearer]);
+      c = make();
+      final started = c.start();
+      while (c.view != WriterView.result || c.styleState(WriterStyle.shorter) != WriterStyleState.done) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      final asked = c.askStyle(WriterStyle.clearer);
+      await started;
+      await asked;
+      await _settle();
+      expect(maxInFlight, 1);
+      expect(cards().map((e) => e.$1), [WriterAltKind.fix, WriterAltKind.clearer, WriterAltKind.shorter]);
+    });
+
+    test(
+      'stop ends the queue: a working card goes back to waiting, nothing more is asked, a late answer adds nothing',
+      () async {
+        final held = holdStyles();
+        c = make();
+        unawaited(c.start());
+        await _settle();
+        expect(c.styleState(WriterStyle.clearer), WriterStyleState.working);
+        c.stop();
+        expect(c.stylesQueued, isFalse);
+        expect(c.styleState(WriterStyle.clearer), WriterStyleState.idle);
+        held[0].complete(_ok(_clearer));
+        await _settle();
+        expect(cards(), [(WriterAltKind.fix, _fixedText)]);
+        expect(requests.where(_isRewrite), hasLength(1), reason: 'the second style was never asked');
+        verify(() => host.writerStop()).called(1);
+      },
+    );
+
+    test('the closing of the panel stops the queue and releases the model, whatever a card is doing', () async {
+      final held = holdStyles();
+      c = make();
+      unawaited(c.start());
+      await _settle();
+      expect(requests.where(_isRewrite), hasLength(1));
+      c.dispose();
+      await _settle();
+      verify(() => host.writerRelease()).called(1);
+      held[0].complete(_ok(_clearer));
+      await _settle();
+      expect(requests.where(_isRewrite), hasLength(1), reason: 'closed: the second style is not asked');
+      expect(c.alternatives, hasLength(1));
+    });
+
+    test('a tapped card stops the queue: the styles that have not started are not asked', () async {
+      final held = holdStyles();
+      c = make(text: 'Hello there. $_typed');
+      unawaited(c.start());
+      await _settle();
+      expect(c.stylesQueued, isTrue);
+      await c.pick(c.alternatives.single);
+      expect(editor.text, 'Hello there. $_fixedText');
+      expect(c.stylesQueued, isFalse);
+      held[0].complete(_ok(_clearer));
+      await _settle();
+      expect(requests.where(_isRewrite), hasLength(1), reason: 'the second style is not asked after the tap');
+    });
+
+    test(
+      'when the text changed (the user kept typing), a tapped card stops the queue and nothing is replaced',
+      () async {
+        final held = holdStyles();
+        c = make();
+        unawaited(c.start());
+        await _settle();
+        await editor.commitText(' really');
+        await c.pick(c.alternatives.single);
+        expect((c.view, c.errorCode), (WriterView.error, 'changed'));
+        expect(c.stylesQueued, isFalse);
+        held[0].complete(_ok(_clearer));
+        await _settle();
+        expect(requests.where(_isRewrite), hasLength(1));
+        expect(editor.text, '$_typed really');
+      },
+    );
   });
 
   group('stop and close', () {
@@ -500,34 +862,94 @@ void main() {
     });
   });
 
-  group('tapping an idea', () {
-    test('types it at the cursor with a space in front', () async {
-      answers(fix: 'I went to the store.', finish: const ['and bought milk.']);
-      c = make(text: 'I went to the store');
+  group('tapping a version', () {
+    test('puts that version in place of the typed sentence, and tells the caller how to undo it', () async {
+      answers(versions: const [_clearer, _shorter]);
+      c = make(text: 'Hello there. $_typed');
       await c.start();
       await _settle();
-      await c.insertIdea(c.ideas.single);
-      expect(editor.text, 'I went to the store and bought milk.');
+      expect(c.alternatives[2].kind, WriterAltKind.shorter);
+      await c.pick(c.alternatives[2]);
+      expect(editor.text, 'Hello there. $_shorter');
+      expect(editor.selectionStart, editor.text.length);
+      expect(replaced.single.committed, _shorter);
+      expect(replaced.single.restored, _typed);
       expect(closed, isTrue);
-      expect(events.last, 'after');
+      expect(events, containsAllInOrder(['prepare', 'prepare', 'after']));
     });
 
-    test('no extra space after a space or at the start', () async {
-      answers(fix: 'I went to the store.');
-      c = make(text: 'I went to the store ');
+    test('the fix card does what Replace did', () async {
+      answers();
+      c = make();
       await c.start();
-      await c.insertIdea('and bought milk.');
-      expect(editor.text, 'I went to the store and bought milk.');
+      await _settle();
+      await c.pick(c.alternatives.first);
+      expect(editor.text, _fixedText);
+      expect(replaced.single.committed, _fixedText);
     });
 
-    test('is also possible from "Looks good"', () async {
-      answers(fix: 'I will see you', finish: const ['tomorrow.']);
-      c = make(text: 'I will see you');
+    test('works while a style version is still being made', () async {
+      final late = Completer<WriterResultMessage>();
+      when(() => host.writerGenerate(any())).thenAnswer((inv) {
+        final r = inv.positionalArguments.single as WriterRequestMessage;
+        if (_isFix(r)) return Future.value(_ok(_fixedText));
+        if (_isRewrite(r)) return late.future;
+        return Future.value(_ok(''));
+      });
+      c = make();
+      unawaited(c.start());
+      await _settle();
+      expect(c.styleState(WriterStyle.clearer), WriterStyleState.working);
+      await c.pick(c.alternatives.single);
+      expect(editor.text, _fixedText);
+      expect(closed, isTrue);
+      late.complete(_ok(_clearer));
+    });
+
+    test('from "Looks good" too, and the spaces around the sentence are kept', () async {
+      answers(fix: 'I will see you tomorrow.', versions: const ['See you tomorrow.']);
+      c = make(text: 'I will see you tomorrow.  ');
       await c.start();
       await _settle();
       expect(c.view, WriterView.looksGood);
-      await c.insertIdea('tomorrow.');
-      expect(editor.text, 'I will see you tomorrow.');
+      await c.pick(c.alternatives.single);
+      expect(editor.text, 'See you tomorrow.  ');
+      expect(replaced.single.committed, 'See you tomorrow.  ');
+      expect(replaced.single.restored, 'I will see you tomorrow.  ');
+    });
+
+    test('if the text changed since the check, nothing is replaced', () async {
+      answers(versions: const [_clearer]);
+      c = make();
+      await c.start();
+      await _settle();
+      await editor.commitText(' really');
+      await c.pick(c.alternatives[1]);
+      expect(editor.text, '$_typed really');
+      expect((c.view, c.errorCode), (WriterView.error, 'changed'));
+      expect(replaced, isEmpty);
+      expect(closed, isFalse);
+    });
+
+    test('a password field is never edited', () async {
+      answers(versions: const [_clearer]);
+      var blocked = false;
+      editor = FakeEditor(text: _typed);
+      c = WriterController(
+        host: host,
+        editor: editor,
+        info: _info(),
+        fieldBlocked: () => blocked,
+        onReplaced: replaced.add,
+        onClose: () => closed = true,
+      );
+      await c.start();
+      await _settle();
+      blocked = true;
+      await c.pick(c.alternatives[1]);
+      expect(editor.text, _typed);
+      expect(replaced, isEmpty);
+      expect(closed, isTrue, reason: 'the panel closes, the text stays');
     });
   });
 }

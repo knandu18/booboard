@@ -118,9 +118,8 @@ enum ContextMenuAction {
 }
 
 /// Wave 4 adds `dictionary` (Chinese and Japanese conversion data, read from the pack folder).
-/// Images adds `image` (the picture model, read by the `:images` helper process). New kinds are appended.
 /// Writing help adds `writer` (a small language model, read by the `:writer` helper process).
-enum PackKind { voice, translation, dictionary, image, writer }
+enum PackKind { voice, translation, dictionary, writer }
 
 /// Where a store delivery stands (play flavour). Mirrors `PackOfferStatus` in lib/src/packs/pack_maintenance.dart.
 enum PackOfferStatusMessage { notRequested, waitingForNetwork, downloading, installing, failed, ready }
@@ -144,7 +143,7 @@ enum VoiceEventKind {
   error,
 }
 
-/// Whether writing help (the ✨ Fix + finish strip) can run. See [ImeHostApi.writerInfo].
+/// Whether writing help (the ✨ Fix + rewrite strip) can run. See [ImeHostApi.writerInfo].
 enum WriterAvailability {
   /// This build has no writing engine (built without `-P booboardWriter=true`), or this phone's CPU type has none
   /// (only arm64-v8a and x86_64 do).
@@ -155,54 +154,6 @@ enum WriterAvailability {
 
   /// Ready: a writer pack is installed. The model loads on the first [ImeHostApi.writerGenerate].
   ready,
-}
-
-/// Result of [ImeHostApi.makeImage].
-enum ImageStartStatus {
-  /// The helper was asked to make the picture; progress and the result arrive via ImeFlutterApi.onImageEvent.
-  started,
-
-  /// No image pack is installed (or its model files are missing).
-  noPack,
-
-  /// This phone's CPU type has no image engine (only arm64-v8a and x86_64 do), or the helper cannot start.
-  unsupported,
-
-  /// A picture is already being made. One at a time.
-  busy,
-}
-
-/// Result of [ImeHostApi.insertImage].
-enum ImageInsertStatus {
-  /// Committed into the focused field with InputConnection.commitContent.
-  inserted,
-
-  /// The focused app does not accept image/png (EditorInfo content MIME types) or refused it; the panel offers Share.
-  notAccepted,
-
-  /// The file is missing, not a picture made by BooBoard (outside cache/images), or another error.
-  failed,
-}
-
-enum ImageEventKind {
-  /// The model is being loaded (first picture after a pause; takes a few seconds).
-  loading,
-
-  /// Sampling: [ImageEventMessage.step] of [ImageEventMessage.steps].
-  step,
-
-  /// The picture is being decoded.
-  decoding,
-
-  /// Finished: [ImageEventMessage.path] is a PNG in the keyboard's cache, [ImageEventMessage.millis] the time taken.
-  /// Only the last few pictures are kept there.
-  done,
-
-  /// Stopped by stopImage. Last event.
-  cancelled,
-
-  /// Failed ([ImageEventMessage.error]). Last event.
-  error,
 }
 
 /// Snapshot of android.view.inputmethod.EditorInfo (raw values; decode in Dart
@@ -1439,118 +1390,6 @@ class WriterResultMessage {
   }
 }
 
-class ImageRequestMessage {
-  ImageRequestMessage({required this.prompt, this.seed});
-
-  /// The words to turn into a picture. Never logged, on either side.
-  String prompt;
-
-  /// Null picks a random seed.
-  int? seed;
-
-  List<Object?> _toList() {
-    return <Object?>[prompt, seed];
-  }
-
-  Object encode() {
-    return _toList();
-  }
-
-  static ImageRequestMessage decode(Object result) {
-    result as List<Object?>;
-    return ImageRequestMessage(prompt: result[0]! as String, seed: result[1] as int?);
-  }
-
-  @override
-  // ignore: avoid_equals_and_hash_code_on_mutable_classes
-  bool operator ==(Object other) {
-    if (other is! ImageRequestMessage || other.runtimeType != runtimeType) {
-      return false;
-    }
-    if (identical(this, other)) {
-      return true;
-    }
-    return _deepEquals(prompt, other.prompt) && _deepEquals(seed, other.seed);
-  }
-
-  @override
-  // ignore: avoid_equals_and_hash_code_on_mutable_classes
-  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
-
-  @override
-  String toString() {
-    return 'ImageRequestMessage(prompt: $prompt, seed: $seed)';
-  }
-}
-
-class ImageEventMessage {
-  ImageEventMessage({required this.kind, required this.step, required this.steps, this.path, this.millis, this.error});
-
-  ImageEventKind kind;
-
-  /// 1-based sampling step, only meaningful for [ImageEventKind.step].
-  int step;
-
-  /// Total sampling steps (4 for now), only meaningful for [ImageEventKind.step].
-  int steps;
-
-  /// Only for [ImageEventKind.done].
-  String? path;
-
-  /// Only for [ImageEventKind.done]: loading plus making, in milliseconds.
-  int? millis;
-
-  /// Only for [ImageEventKind.error]: 'unsupported' (no engine on this phone), 'load_failed', 'failed',
-  /// 'busy', 'helper_died' (the helper process was closed, most likely for memory). Never contains the prompt.
-  String? error;
-
-  List<Object?> _toList() {
-    return <Object?>[kind, step, steps, path, millis, error];
-  }
-
-  Object encode() {
-    return _toList();
-  }
-
-  static ImageEventMessage decode(Object result) {
-    result as List<Object?>;
-    return ImageEventMessage(
-      kind: result[0]! as ImageEventKind,
-      step: result[1]! as int,
-      steps: result[2]! as int,
-      path: result[3] as String?,
-      millis: result[4] as int?,
-      error: result[5] as String?,
-    );
-  }
-
-  @override
-  // ignore: avoid_equals_and_hash_code_on_mutable_classes
-  bool operator ==(Object other) {
-    if (other is! ImageEventMessage || other.runtimeType != runtimeType) {
-      return false;
-    }
-    if (identical(this, other)) {
-      return true;
-    }
-    return _deepEquals(kind, other.kind) &&
-        _deepEquals(step, other.step) &&
-        _deepEquals(steps, other.steps) &&
-        _deepEquals(path, other.path) &&
-        _deepEquals(millis, other.millis) &&
-        _deepEquals(error, other.error);
-  }
-
-  @override
-  // ignore: avoid_equals_and_hash_code_on_mutable_classes
-  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
-
-  @override
-  String toString() {
-    return 'ImageEventMessage(kind: $kind, step: $step, steps: $steps, path: $path, millis: $millis, error: $error)';
-  }
-}
-
 class _PigeonCodec extends StandardMessageCodec {
   const _PigeonCodec();
   @override
@@ -1585,80 +1424,65 @@ class _PigeonCodec extends StandardMessageCodec {
     } else if (value is WriterAvailability) {
       buffer.putUint8(137);
       writeValue(buffer, value.index);
-    } else if (value is ImageStartStatus) {
-      buffer.putUint8(138);
-      writeValue(buffer, value.index);
-    } else if (value is ImageInsertStatus) {
-      buffer.putUint8(139);
-      writeValue(buffer, value.index);
-    } else if (value is ImageEventKind) {
-      buffer.putUint8(140);
-      writeValue(buffer, value.index);
     } else if (value is EditorInfoMessage) {
-      buffer.putUint8(141);
+      buffer.putUint8(138);
       writeValue(buffer, value.encode());
     } else if (value is SelectionMessage) {
-      buffer.putUint8(142);
+      buffer.putUint8(139);
       writeValue(buffer, value.encode());
     } else if (value is SurroundingTextMessage) {
-      buffer.putUint8(143);
+      buffer.putUint8(140);
       writeValue(buffer, value.encode());
     } else if (value is ClipMessage) {
-      buffer.putUint8(144);
+      buffer.putUint8(141);
       writeValue(buffer, value.encode());
     } else if (value is WindowMetricsMessage) {
-      buffer.putUint8(145);
+      buffer.putUint8(142);
       writeValue(buffer, value.encode());
     } else if (value is SystemColorsMessage) {
-      buffer.putUint8(146);
+      buffer.putUint8(143);
       writeValue(buffer, value.encode());
     } else if (value is RectMessage) {
-      buffer.putUint8(147);
+      buffer.putUint8(144);
       writeValue(buffer, value.encode());
     } else if (value is WindowLayoutMessage) {
-      buffer.putUint8(148);
+      buffer.putUint8(145);
       writeValue(buffer, value.encode());
     } else if (value is FeedbackConfigMessage) {
-      buffer.putUint8(149);
+      buffer.putUint8(146);
       writeValue(buffer, value.encode());
     } else if (value is SecureBlobInfo) {
-      buffer.putUint8(150);
+      buffer.putUint8(147);
       writeValue(buffer, value.encode());
     } else if (value is AppInfoMessage) {
-      buffer.putUint8(151);
+      buffer.putUint8(148);
       writeValue(buffer, value.encode());
     } else if (value is PackInfoMessage) {
-      buffer.putUint8(152);
+      buffer.putUint8(149);
       writeValue(buffer, value.encode());
     } else if (value is PackCheckMessage) {
-      buffer.putUint8(153);
+      buffer.putUint8(150);
       writeValue(buffer, value.encode());
     } else if (value is PackStorageMessage) {
-      buffer.putUint8(154);
+      buffer.putUint8(151);
       writeValue(buffer, value.encode());
     } else if (value is PackOfferMessage) {
-      buffer.putUint8(155);
+      buffer.putUint8(152);
       writeValue(buffer, value.encode());
     } else if (value is VoiceRequestMessage) {
-      buffer.putUint8(156);
+      buffer.putUint8(153);
       writeValue(buffer, value.encode());
     } else if (value is VoiceEventMessage) {
-      buffer.putUint8(157);
+      buffer.putUint8(154);
       writeValue(buffer, value.encode());
     } else if (value is WriterInfoMessage) {
-      buffer.putUint8(158);
+      buffer.putUint8(155);
       writeValue(buffer, value.encode());
     } else if (value is WriterRequestMessage) {
-      buffer.putUint8(159);
+      buffer.putUint8(156);
       writeValue(buffer, value.encode());
     } else if (value is WriterResultMessage) {
-      buffer.putUint8(160);
-      writeValue(buffer, value.encode());
-    } else if (value is ImageRequestMessage) {
-      buffer.putUint8(161);
-      writeValue(buffer, value.encode());
-    } else if (value is ImageEventMessage) {
-      buffer.putUint8(162);
+      buffer.putUint8(157);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -1696,58 +1520,45 @@ class _PigeonCodec extends StandardMessageCodec {
         final value = readValue(buffer) as int?;
         return value == null ? null : WriterAvailability.values[value];
       case 138:
-        final value = readValue(buffer) as int?;
-        return value == null ? null : ImageStartStatus.values[value];
-      case 139:
-        final value = readValue(buffer) as int?;
-        return value == null ? null : ImageInsertStatus.values[value];
-      case 140:
-        final value = readValue(buffer) as int?;
-        return value == null ? null : ImageEventKind.values[value];
-      case 141:
         return EditorInfoMessage.decode(readValue(buffer)!);
-      case 142:
+      case 139:
         return SelectionMessage.decode(readValue(buffer)!);
-      case 143:
+      case 140:
         return SurroundingTextMessage.decode(readValue(buffer)!);
-      case 144:
+      case 141:
         return ClipMessage.decode(readValue(buffer)!);
-      case 145:
+      case 142:
         return WindowMetricsMessage.decode(readValue(buffer)!);
-      case 146:
+      case 143:
         return SystemColorsMessage.decode(readValue(buffer)!);
-      case 147:
+      case 144:
         return RectMessage.decode(readValue(buffer)!);
-      case 148:
+      case 145:
         return WindowLayoutMessage.decode(readValue(buffer)!);
-      case 149:
+      case 146:
         return FeedbackConfigMessage.decode(readValue(buffer)!);
-      case 150:
+      case 147:
         return SecureBlobInfo.decode(readValue(buffer)!);
-      case 151:
+      case 148:
         return AppInfoMessage.decode(readValue(buffer)!);
-      case 152:
+      case 149:
         return PackInfoMessage.decode(readValue(buffer)!);
-      case 153:
+      case 150:
         return PackCheckMessage.decode(readValue(buffer)!);
-      case 154:
+      case 151:
         return PackStorageMessage.decode(readValue(buffer)!);
-      case 155:
+      case 152:
         return PackOfferMessage.decode(readValue(buffer)!);
-      case 156:
+      case 153:
         return VoiceRequestMessage.decode(readValue(buffer)!);
-      case 157:
+      case 154:
         return VoiceEventMessage.decode(readValue(buffer)!);
-      case 158:
+      case 155:
         return WriterInfoMessage.decode(readValue(buffer)!);
-      case 159:
+      case 156:
         return WriterRequestMessage.decode(readValue(buffer)!);
-      case 160:
+      case 157:
         return WriterResultMessage.decode(readValue(buffer)!);
-      case 161:
-        return ImageRequestMessage.decode(readValue(buffer)!);
-      case 162:
-        return ImageEventMessage.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
     }
@@ -2381,101 +2192,6 @@ class ImeHostApi {
     _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
   }
 
-  /// Asks the helper to make one picture with the installed image pack (512x512, 4 steps). Returns once the
-  /// request was handed over; progress and the result arrive via ImeFlutterApi.onImageEvent. One at a time.
-  Future<ImageStartStatus> makeImage(ImageRequestMessage request) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.booboard.ImeHostApi.makeImage$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[request]);
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-      pigeonVar_replyList,
-      pigeonVar_channelName,
-      isNullValid: false,
-    );
-    return pigeonVar_replyValue! as ImageStartStatus;
-  }
-
-  /// Asks the helper to stop the picture being made: a `cancelled` event follows. Does nothing when idle.
-  Future<void> stopImage() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.booboard.ImeHostApi.stopImage$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
-  }
-
-  /// Inserts the picture at [path] (a PNG made by makeImage) into the focused field through a content URI.
-  Future<ImageInsertStatus> insertImage(String path) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.booboard.ImeHostApi.insertImage$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[path]);
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-      pigeonVar_replyList,
-      pigeonVar_channelName,
-      isNullValid: false,
-    );
-    return pigeonVar_replyValue! as ImageInsertStatus;
-  }
-
-  /// Saves a copy to Pictures/BooBoard (MediaStore). Returns false on failure.
-  Future<bool> saveImage(String path) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.booboard.ImeHostApi.saveImage$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[path]);
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-      pigeonVar_replyList,
-      pigeonVar_channelName,
-      isNullValid: false,
-    );
-    return pigeonVar_replyValue! as bool;
-  }
-
-  /// Opens the system share sheet for the picture.
-  Future<void> shareImage(String path) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.booboard.ImeHostApi.shareImage$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[path]);
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
-  }
-
-  /// Opens https://booboard.com/report in the browser (BooBoard itself stays offline; nothing is attached).
-  Future<void> openImageReportPage() async {
-    final pigeonVar_channelName =
-        'dev.flutter.pigeon.booboard.ImeHostApi.openImageReportPage$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
-  }
-
   /// Whether writing help can run, and the installed pack's prompt format. Cheap; call when the strip opens.
   Future<WriterInfoMessage> writerInfo() async {
     final pigeonVar_channelName = 'dev.flutter.pigeon.booboard.ImeHostApi.writerInfo$pigeonVar_messageChannelSuffix';
@@ -2569,6 +2285,58 @@ class ImeHostApi {
       binaryMessenger: pigeonVar_binaryMessenger,
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
+  }
+
+  /// Ids of the packs the store delivers in this build (play); empty when every pack is imported from a file
+  /// (foss). The panels send these to the app's Packs screen and offer Download + Import for the rest.
+  Future<List<String>> storePackIds() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.booboard.ImeHostApi.storePackIds$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return (pigeonVar_replyValue! as List<Object?>).cast<String>();
+  }
+
+  /// Same as AppHostApi.openPackDownload, started from the keyboard: the user's browser downloads the
+  /// published pack file [fileName] (BooBoard has no internet permission). Throws code `bad_link` for an
+  /// unknown file name and `no_browser` when no app can open the link.
+  Future<void> openPackDownload(String fileName) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.booboard.ImeHostApi.openPackDownload$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[fileName]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
+  }
+
+  /// Opens BooBoard's small import screen over the app being typed in: the system file picker starts in
+  /// Downloads, the chosen file is checked (signature, hashes) and installed like AppHostApi.importPack, the
+  /// result shows in a small dialog, and the screen closes. [fileName] is the file the panel expects (shown as
+  /// a hint; any valid pack is accepted). An install announces DataSections.packs to both engines.
+  Future<void> openPackImport(String fileName) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.booboard.ImeHostApi.openPackImport$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[fileName]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
   }
@@ -3307,9 +3075,6 @@ abstract class ImeFlutterApi {
   /// Voice typing events (Wave 3-D), in order, on the main thread.
   Future<void> onVoiceEvent(VoiceEventMessage event);
 
-  /// Picture making events (Images), in order, on the main thread. The last one is `done`, `cancelled` or `error`.
-  Future<void> onImageEvent(ImageEventMessage event);
-
   static void setUp(ImeFlutterApi? api, {BinaryMessenger? binaryMessenger, String messageChannelSuffix = ''}) {
     messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
     {
@@ -3645,31 +3410,6 @@ abstract class ImeFlutterApi {
           final VoiceEventMessage arg_event = args[0]! as VoiceEventMessage;
           try {
             await api.onVoiceEvent(arg_event);
-            return wrapResponse(empty: true);
-          } on PlatformException catch (e) {
-            return wrapResponse(error: e);
-          } catch (e) {
-            return wrapResponse(
-              error: PlatformException(code: 'error', message: e.toString()),
-            );
-          }
-        });
-      }
-    }
-    {
-      final pigeonVar_channel = BasicMessageChannel<Object?>(
-        'dev.flutter.pigeon.booboard.ImeFlutterApi.onImageEvent$messageChannelSuffix',
-        pigeonChannelCodec,
-        binaryMessenger: binaryMessenger,
-      );
-      if (api == null) {
-        pigeonVar_channel.setMessageHandler(null);
-      } else {
-        pigeonVar_channel.setMessageHandler((Object? message) async {
-          final List<Object?> args = message! as List<Object?>;
-          final ImageEventMessage arg_event = args[0]! as ImageEventMessage;
-          try {
-            await api.onImageEvent(arg_event);
             return wrapResponse(empty: true);
           } on PlatformException catch (e) {
             return wrapResponse(error: e);

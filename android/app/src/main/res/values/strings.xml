@@ -3,4 +3,22 @@
     <string name="app_name">BooBoard</string>
     <string name="ime_name">BooBoard</string>
     <string name="subtype_label">BooBoard</string>
+
+    <!-- The keyboard's pack import screen (packs/PackImportActivity). -->
+    <string name="pack_import_installing">Installing %1$s…</string>
+    <string name="pack_import_installing_generic">Installing the pack…</string>
+    <string name="pack_import_checking">Checking the file. A large pack can take a minute.</string>
+    <string name="pack_import_ready">%1$s is ready</string>
+    <string name="pack_import_ready_body">Go back to the keyboard and use it.</string>
+    <string name="pack_import_ok">OK</string>
+    <string name="pack_import_failed_title">The pack wasn\'t installed</string>
+    <string name="pack_import_pick_again">Pick again</string>
+    <string name="pack_import_close">Close</string>
+    <string name="pack_import_look_for">Look for %1$s in Downloads.</string>
+    <string name="pack_import_err_bad_signature">This file isn\'t a BooBoard pack, or it was changed. Download it again.</string>
+    <string name="pack_import_err_bad_format">This file isn\'t a BooBoard pack. Pick the .boopack file you downloaded.</string>
+    <string name="pack_import_err_too_large">This pack is too large to install.</string>
+    <string name="pack_import_err_unsupported_version">This pack needs a newer BooBoard.</string>
+    <string name="pack_import_err_no_space">Not enough free space on your phone.</string>
+    <string name="pack_import_err_other">The pack couldn\'t be installed.</string>
 </resources>

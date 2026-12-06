@@ -37,6 +37,45 @@ String pairKey(String from, String to) => '${packLanguage(from)}>${packLanguage(
 List<String> packsForPair(String from, String to) =>
     goesThroughEnglish(from, to) ? [pairKey(from, 'en'), pairKey('en', to)] : [pairKey(from, to)];
 
+/// What a pair still needs from the user: which of its packs are missing, and which one Download acts on.
+class PackNeed {
+  const PackNeed({required this.total, required this.missing, required this.published, required this.next});
+
+  /// How many packs the pair needs: one, or two through English.
+  final int total;
+
+  /// Pair keys of the packs not installed, in order.
+  final List<String> missing;
+
+  /// Every pack the pair needs is published (Download leads somewhere).
+  final bool published;
+
+  /// The first missing pack, when every pack of the pair is published; null when nothing is missing or some
+  /// pack is not published.
+  final CatalogPack? next;
+}
+
+/// What [from] → [to] needs given the installed pack keys; [lookup] finds a published pack by pair key.
+PackNeed packNeed(
+  String from,
+  String to,
+  Set<String> installed, {
+  CatalogPack? Function(String pairKey) lookup = catalogTranslation,
+}) {
+  final keys = packsForPair(from, to);
+  final missing = [
+    for (final k in keys)
+      if (!installed.contains(k)) k,
+  ];
+  final published = keys.every((k) => lookup(k) != null);
+  return PackNeed(
+    total: keys.length,
+    missing: missing,
+    published: published,
+    next: published && missing.isNotEmpty ? lookup(missing.first) : null,
+  );
+}
+
 /// The pack keys of the installed translation packs.
 Set<String> installedPairKeys(Iterable<PackInfoMessage> packs) => {
   for (final p in packs)

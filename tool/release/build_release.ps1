@@ -11,9 +11,7 @@
 # (tool/check_release_permissions.sh through Git Bash), sizes, SHA-256 sums.
 # Without release keys the APKs are signed with the debug key; the report says so and they must not be published.
 #
-# Optional engines (arm64-v8a and x86_64 APKs only; the 32-bit APK never gets them):
-#   -WithImages                   the picture engine: Gradle -P booboardImages=true and --dart-define=BOOBOARD_IMAGES=true,
-#                                 so the keyboard opens the real Images panel
+# Optional engine (arm64-v8a and x86_64 APKs only; the 32-bit APK never gets it):
 #   -WithWriter -LlamaDir <path>  writing help (llama.cpp from a local source tree): Gradle -P booboardWriter=true
 #                                 -P booboardLlamaDir=<path>; the app finds the engine by itself
 param(
@@ -21,7 +19,6 @@ param(
     [string]$SourceUrl = 'https://github.com/knandu18/booboard',
     [switch]$AllowDirty,
     [switch]$SkipChecks,
-    [switch]$WithImages,
     [switch]$WithWriter,
     [string]$LlamaDir = ''
 )
@@ -91,7 +88,6 @@ $buildSeconds = @{}
 foreach ($flavor in $Flavors) {
     $flutterArgs = @('build', 'apk', '--release', '--flavor', $flavor, '--split-per-abi')
     if ($SourceUrl) { $flutterArgs += "--dart-define=BOOBOARD_SOURCE_URL=$SourceUrl" }
-    if ($WithImages) { $flutterArgs += @('--android-project-arg', 'booboardImages=true', '--dart-define=BOOBOARD_IMAGES=true') }
     if ($WithWriter) {
         if (-not $LlamaDir -or -not (Test-Path -LiteralPath $LlamaDir)) { throw '-WithWriter needs -LlamaDir <llama.cpp source folder>' }
         $flutterArgs += @('--android-project-arg', 'booboardWriter=true', '--android-project-arg', "booboardLlamaDir=$LlamaDir")

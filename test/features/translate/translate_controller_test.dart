@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:booboard/src/packs/pack_catalog.dart';
 import 'package:booboard/src/features/translate/translate_controller.dart';
 import 'package:booboard/src/features/translate/translate_languages.dart';
 import 'package:booboard/src/features/translate/translate_panel.dart';
@@ -214,6 +215,102 @@ void main() {
       expect(tail.length, sourceTailChars);
       expect(tail.startsWith('…'), isTrue);
       expect(tail.endsWith('0123456789ABCDEFGHIJ'), isTrue);
+    });
+  });
+
+  group('what a pair needs', () {
+    const esEn = CatalogPack(
+      id: 'translate-es-en',
+      kind: PackKind.translation,
+      name: 'Spanish → English',
+      fileName: 'translate-es-en.boopack',
+      sizeBytes: 1,
+      translationPair: 'es>en',
+    );
+    const enFr = CatalogPack(
+      id: 'translate-en-fr',
+      kind: PackKind.translation,
+      name: 'English → French',
+      fileName: 'translate-en-fr.boopack',
+      sizeBytes: 1,
+      translationPair: 'en>fr',
+    );
+    CatalogPack? both(String key) => switch (key) {
+      'es>en' => esEn,
+      'en>fr' => enFr,
+      _ => null,
+    };
+
+    test('one pack: the published pack is next', () {
+      final need = packNeed('en', 'es', const {});
+      expect(need.total, 1);
+      expect(need.missing, ['en>es']);
+      expect(need.published, isTrue);
+      expect(need.next?.id, 'translate-en-es');
+    });
+
+    test('through English: the first missing pack is next, then the second', () {
+      final none = packNeed('es', 'fr', const {}, lookup: both);
+      expect(none.total, 2);
+      expect(none.missing, ['es>en', 'en>fr']);
+      expect(none.next, esEn);
+      final first = packNeed('es', 'fr', const {'es>en'}, lookup: both);
+      expect(first.missing, ['en>fr']);
+      expect(first.next, enFr);
+      final all = packNeed('es', 'fr', const {'es>en', 'en>fr'}, lookup: both);
+      expect(all.missing, isEmpty);
+      expect(all.next, isNull);
+    });
+
+    test('a pair with a pack that is not published has no next pack', () {
+      final need = packNeed('es', 'de', const {}, lookup: both);
+      expect(need.published, isFalse);
+      expect(need.next, isNull);
+    });
+
+    test('sizes read in plain units', () {
+      expect(formatPackSize(1280848269), '1.3 GB');
+      expect(formatPackSize(115635262), '116 MB');
+      expect(formatPackSize(38052532), '38 MB');
+      expect(formatPackSize(20000), '20 KB');
+      expect(formatPackSize(900), '900 B');
+    });
+
+    test('retry translates the typed text again without retyping', () async {
+      var ready = false;
+      final c = TranslateController(
+        translate: (text, from, to) async {
+          if (!ready) throw PlatformException(code: 'no_pack');
+          return 'hola';
+        },
+        insert: (_) {},
+        from: 'en',
+        to: 'es',
+        debounce: _debounce,
+      );
+      addTearDown(c.dispose);
+      c.setSource('hi');
+      await settle();
+      expect(c.status, TranslateStatus.noPack);
+      ready = true;
+      c.retry();
+      expect(c.status, TranslateStatus.waiting);
+      await settle();
+      expect(c.status, TranslateStatus.ready);
+      expect(c.translation, 'hola');
+    });
+
+    test('retry with nothing typed does nothing', () {
+      final c = TranslateController(
+        translate: (text, from, to) async => 'x',
+        insert: (_) {},
+        from: 'en',
+        to: 'es',
+        debounce: _debounce,
+      );
+      addTearDown(c.dispose);
+      c.retry();
+      expect(c.status, TranslateStatus.idle);
     });
   });
 }

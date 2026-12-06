@@ -54,10 +54,6 @@
     "x-review": true
   },
   "homeAboutSubtitle": "Version, licences et code source",
-  "homeImages": "Images",
-  "@homeImages": {
-    "x-review": true
-  },
   "homeAboutBooBoard": "À propos de BooBoard",
   "@homeAboutBooBoard": {
     "x-review": true
@@ -70,23 +66,6 @@
   "@websiteNoBrowser": {
     "x-review": true
   },
-  "imagesSoonTitle": "Les images *arrivent*",
-  "@imagesSoonTitle": {
-    "x-review": true
-  },
-  "imagesSoonBody": "Créez des images à partir de vos mots, directement sur ce téléphone. Comme tout dans BooBoard, cela fonctionnera hors ligne.",
-  "@imagesSoonBody": {
-    "x-review": true
-  },
-  "imagesTitle": "Créez des *images*",
-  "imagesBody": "Tapez quelques mots et BooBoard crée une image, sur ce téléphone. Rien ne part en ligne.",
-  "imagesStep1Title": "Obtenez le pack Images",
-  "imagesStep1Body": "Dans Packs de modèles, touchez Télécharger, puis Importer. Il fait 1,7 Go.",
-  "imagesStep2Title": "Ouvrez Images dans le clavier",
-  "imagesStep2Body": "Touchez la grille à gauche de la barre de suggestions, puis le bouton image.",
-  "imagesStep3Title": "Décrivez l'image, touchez « Make »",
-  "imagesStep3Body": "Cela prend une ou deux minutes. Ensuite « Insert », « Save » ou « Share ».",
-  "imagesOpenPacks": "Ouvrir Packs de modèles",
   "aboutWebsite": "Site web",
   "@aboutWebsite": {
     "x-review": true

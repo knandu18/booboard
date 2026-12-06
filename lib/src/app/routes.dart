@@ -26,9 +26,6 @@ abstract final class BooBoardRoutes {
   static const String chinese = 'chinese';
   static const String japanese = 'japanese';
 
-  /// Making pictures with the offline image model (a "coming soon" page until the model ships).
-  static const String images = 'images';
-
   static const List<String> all = [
     home,
     onboarding,
@@ -45,6 +42,5 @@ abstract final class BooBoardRoutes {
     packs,
     chinese,
     japanese,
-    images,
   ];
 }

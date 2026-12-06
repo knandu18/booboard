@@ -11,9 +11,11 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.SurfaceHolder
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -102,28 +104,39 @@ class BooBoardImeService : InputMethodService() {
     private val retireRunnable = Runnable { dropRetiredView() }
 
     /**
-     * Whether the current surface shows a Flutter frame. Android destroys the keyboard's drawing surface while the
-     * window is hidden; if no new frame reaches the new surface, the keyboard stays invisible although taps still
-     * type (touch and text input do not need a frame). [paintCheck] repairs that.
+     * Android destroys the keyboard's drawing surface while the window is hidden; if no new frame reaches the new
+     * surface, the keyboard stays invisible although taps still type (touch and text input do not need a frame).
+     * [watch] decides when to look (after a show and after any loss of the frame while shown, twice each) and
+     * [paintCheck] carries out the repairs: a forced Dart frame, then a fresh view.
      */
-    private var uiDisplayed = false
-    private var paintAttempts = 0
+    private val watch = PaintWatch()
     private val paintCheck = object : Runnable {
         override fun run() {
             // A first start without any frame yet is handled by the fallback and restart watchdogs.
-            if (!firstFrameShown || uiDisplayed || !isInputViewShown || engine == null || flutterView == null) return
-            paintAttempts++
-            Log.w(TAG, "keyboard shown without a frame, repaint attempt $paintAttempts")
-            if (paintAttempts == 1) {
-                // Ask Dart for a forced frame (its onWindowShown handler schedules one).
-                flutterApi?.onWindowShown {}
-                main.postDelayed(this, PAINT_CHECK_MS)
-            } else if (paintAttempts == 2) {
-                // Still blank: give Flutter a fresh view and surface.
-                attachFlutterView()
-                main.postDelayed(this, PAINT_CHECK_MS)
+            val ready = firstFrameShown && isInputViewShown && engine != null && flutterView != null
+            val step = watch.onCheck(SystemClock.elapsedRealtime(), ready)
+            when (step.action) {
+                PaintWatch.Action.FORCE_FRAME -> {
+                    Log.w(TAG, "keyboard blank, repaint attempt ${step.attempt} (forced frame)")
+                    // Ask Dart for a forced frame (its onWindowShown handler schedules one).
+                    flutterApi?.onWindowShown {}
+                }
+                PaintWatch.Action.REATTACH -> {
+                    Log.w(TAG, "keyboard blank, repaint attempt ${step.attempt} (new view)")
+                    // Still blank: give Flutter a fresh view and surface.
+                    attachFlutterView(repair = true)
+                }
+                PaintWatch.Action.GIVE_UP -> Log.w(TAG, "keyboard still blank after ${step.attempt} repaint attempts")
+                PaintWatch.Action.NONE -> {}
             }
+            schedulePaintCheck(step.nextDelayMs)
         }
+    }
+
+    /** Replaces any pending paint check with one in [delayMs], or just cancels it when null. */
+    private fun schedulePaintCheck(delayMs: Long?) {
+        main.removeCallbacks(paintCheck)
+        if (delayMs != null) main.postDelayed(paintCheck, delayMs)
     }
 
     override fun onCreate() {
@@ -263,7 +276,7 @@ class BooBoardImeService : InputMethodService() {
      * does not need setZOrderOnTop and so stays below the native overlays. The old view keeps showing its
      * last frame until the new one has drawn, so switching does not flicker.
      */
-    private fun attachFlutterView() {
+    private fun attachFlutterView(repair: Boolean = false) {
         val e = engine ?: return
         val container = root ?: return
         dropRetiredView()
@@ -272,14 +285,35 @@ class BooBoardImeService : InputMethodService() {
             old.detachFromFlutterEngine()
             retiredView = old
         }
-        val view = if (windowMode == WindowMode.FLOATING) {
+        val surfaceView = if (windowMode == WindowMode.FLOATING) null else FlutterSurfaceView(this)
+        val view = if (surfaceView == null) {
             FlutterView(this, FlutterTextureView(this))
         } else {
-            FlutterView(this, FlutterSurfaceView(this))
+            FlutterView(this, surfaceView)
         }
+        // A second holder callback, next to the one FlutterSurfaceView registers itself: it only logs and may start a
+        // check, and never touches the surface.
+        surfaceView?.holder?.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) {
+                if (flutterView !== view) return
+                Log.i(TAG, "surface created, shown=${watch.shown}")
+                val delay = watch.onSurfaceCreated(SystemClock.elapsedRealtime())
+                if (delay != null) schedulePaintCheck(delay)
+            }
+
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
+
+            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                if (flutterView === view) Log.i(TAG, "surface destroyed, shown=${watch.shown}")
+            }
+        })
         val listener = object : FlutterUiDisplayListener {
             override fun onFlutterUiDisplayed() {
-                if (flutterView === view) uiDisplayed = true
+                if (flutterView === view) {
+                    watch.onDisplayed(SystemClock.elapsedRealtime())?.let {
+                        Log.i(TAG, "frame back after ${it.attempts} repaint attempts, ${it.blankMs} ms")
+                    }
+                }
                 firstFrameShown = true
                 engineRestarts = 0
                 main.removeCallbacks(restartCheck)
@@ -288,14 +322,19 @@ class BooBoardImeService : InputMethodService() {
             }
 
             override fun onFlutterUiNoLongerDisplayed() {
-                if (flutterView === view) uiDisplayed = false
+                if (flutterView !== view) return
+                val delay = watch.onLost(SystemClock.elapsedRealtime())
+                if (watch.shown) Log.w(TAG, "surface lost while shown") else Log.i(TAG, "frame gone while hidden")
+                if (delay != null) schedulePaintCheck(delay)
             }
         }
         view.addOnFirstFrameRenderedListener(listener)
         firstFrameListener = listener
         flutterView = view
-        firstFrameShown = false
-        uiDisplayed = false
+        // A repair keeps "had a frame" so the checks carry on; a new view for another reason starts from scratch.
+        if (!repair) firstFrameShown = false
+        val delay = watch.onViewReplaced(SystemClock.elapsedRealtime(), repair)
+        if (delay != null) schedulePaintCheck(delay)
         container.addFlutterView(view)
         view.attachToFlutterEngine(e)
         if (retiredView != null) main.postDelayed(retireRunnable, RETIRE_TIMEOUT_MS)
@@ -449,13 +488,12 @@ class BooBoardImeService : InputMethodService() {
         applyNavBarAppearance()
         flutterApi?.onWindowShown {}
         if (!firstFrameShown) armWatchdogs()
-        paintAttempts = 0
-        main.removeCallbacks(paintCheck)
-        main.postDelayed(paintCheck, PAINT_CHECK_MS)
+        schedulePaintCheck(watch.onShown(SystemClock.elapsedRealtime()))
     }
 
     override fun onWindowHidden() {
         super.onWindowHidden()
+        watch.onHidden()
         main.removeCallbacks(paintCheck)
         // Inactive (not paused): Flutter draws nothing while idle, and the next
         // show needs no frame-scheduling warm-up.
@@ -488,6 +526,7 @@ class BooBoardImeService : InputMethodService() {
         main.removeCallbacks(fallbackCheck)
         main.removeCallbacks(restartCheck)
         main.removeCallbacks(paintCheck)
+        watch.onHidden()
         clipboardWatcher?.stop()
         clipboardWatcher = null
         teardownInputView()
@@ -605,9 +644,6 @@ class BooBoardImeService : InputMethodService() {
         const val FALLBACK_DELAY_MS = 2000L
         const val RESTART_DELAY_MS = 8000L
         const val RETIRE_TIMEOUT_MS = 400L
-
-        /** How long after the window is shown a frame must have reached the surface. */
-        const val PAINT_CHECK_MS = 700L
         const val MAX_ENGINE_RESTARTS = 2
 
         /** ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW (deprecated constant, still delivered by the system). */

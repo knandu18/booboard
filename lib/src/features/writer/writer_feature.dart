@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Writing help (the sparkles button, "Fix + finish"): what the keyboard session needs once. It keeps track of
+// Writing help (the sparkles button, "Fix + rewrite"): what the keyboard session needs once. It keeps track of
 // whether this build and phone can run writing help (the tool row button is hidden when not), opens the strip, and
 // owns the "Undo fix" chip. The strip itself is [WriterFlow].
 import 'dart:async';

@@ -9,9 +9,9 @@ package app.booboard.keyboard.writer
  *
  * Contract (shared by the native code and the Kotlin service; do not change the signatures):
  *  - One handle = one loaded model plus one context (KV cache). Not thread-safe except [nativeCancel].
- *  - [nativeGenerate] evaluates `cachePrefix + prompt`. If `cachePrefix` equals the prefix of the previous
- *    call on this handle, its evaluated tokens are reused (the KV cache is trimmed back to the end of the
- *    prefix), so only `prompt` costs time. Special tokens in the text (e.g. `<|im_start|>`, `<s>`) are parsed as
+ *  - [nativeGenerate] evaluates `cachePrefix + prompt`. The engine remembers the last two prefixes it
+ *    evaluated on this handle (a copy of the model state right after each one); when `cachePrefix` equals one of
+ *    them, that copy is restored, so only `prompt` costs time. An empty prefix keeps the remembered ones. Special tokens in the text (e.g. `<|im_start|>`, `<s>`) are parsed as
  *    special tokens. No BOS is added by the engine: callers put it in the text when the model needs one.
  *  - Generation stops at an end-of-generation token, after `maxTokens`, at the first newline when
  *    `stopAtNewline` is true (the newline is not returned), or when [nativeCancel] is called.

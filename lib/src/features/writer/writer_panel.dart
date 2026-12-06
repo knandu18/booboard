@@ -1,30 +1,31 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Writing help: the strip above the keys (prototype `.design/writer_panel_body.html`). One glass card in place of the
-// suggestion strip, the normal keys stay under it. It shows one of six views (see [WriterView]): no pack, empty
-// field, checking (with Stop), the fixed sentence (with Replace and the Finish chips), "Looks good", and an error
-// (with Try again). Everything is painted with KeyboardThemeData, like the Images panel.
+// Writing help: the panel that takes the whole keyboard area (the strip and the keys are hidden while it shows). One
+// glass card with a back arrow, a title and, in the result view, the versions of the sentence as cards: the fix
+// first, then one card per style in a fixed order (Professional, Friendly, Playful, Clearer, Shorter: the ones the
+// pack can write), which the controller makes one after another. A card that is not ready yet is a muted
+// "Writing..." card in its place, so the cards never move when they fill in; one with no good version says so and
+// a tap on it tries again. Tap any other card to use it. It shows one of six
+// views (see [WriterView]): no pack, empty field, checking (with Stop), the versions, "Looks good" (the sentence as
+// typed, still with the style versions), and an error (with Try again). Everything is painted with
+// KeyboardThemeData.
 //
-// The strip takes a little height from the key rows ([extraStripHeight]); the keyboard clamps it to 30% of the
-// rows. The card adapts to the height it gets: with less room the sentence shows fewer lines and the small
-// "Finish" label goes.
+// The cards scroll when the keyboard is short (landscape, a small height setting); the header stays in place.
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show Icons;
 
 import '../../keyboard/panels/keyboard_panel.dart';
+import '../../packs/pack_catalog.dart';
 import '../../theme/keyboard_theme_data.dart';
-import '../images/images_views.dart' show ImagesLook;
-import 'word_diff.dart';
+import '../shared/pack_getter.dart';
 import 'writer_controller.dart';
 import 'writer_flow.dart';
+import 'writer_look.dart';
+import 'writer_prompts.dart';
 
-/// Extra height (dp) the strip asks for, on top of the 44 dp strip. The keyboard gives at most 30% of the key rows.
-const double writerExtraStripHeight = 80;
-
-/// The strip panel of one [WriterFlow].
+/// The full panel of one [WriterFlow].
 class WriterPanel extends KeyboardPanel {
   WriterPanel(this.flow);
 
@@ -34,18 +35,15 @@ class WriterPanel extends KeyboardPanel {
   String get id => 'writer';
 
   @override
-  PanelPlacement get placement => PanelPlacement.strip;
+  PanelPlacement get placement => PanelPlacement.full;
 
   @override
-  double get extraStripHeight => writerExtraStripHeight;
-
-  @override
-  Widget build(BuildContext context, PanelContext panel) => WriterStrip(
+  Widget build(BuildContext context, PanelContext panel) => WriterFullView(
     controller: flow.controller,
     theme: panel.theme,
     size: panel.size,
     onClose: flow.close,
-    onGetPack: flow.getPack,
+    packs: flow.packs,
   );
 
   @override
@@ -53,40 +51,70 @@ class WriterPanel extends KeyboardPanel {
 }
 
 const double _headH = 30;
-const double _chipH = 26;
-const double _lineH = 17;
+
+/// The Download and Import buttons are taller than the header's pills (a bigger tap target).
+const double _packButtonH = 40;
+
+/// The name of a style, in the words read out for its card (in capitals on the card).
+String writerStyleName(WriterStyle style) => switch (style) {
+  WriterStyle.professional => 'Professional',
+  WriterStyle.friendly => 'Friendly',
+  WriterStyle.playful => 'Playful',
+  WriterStyle.clearer => 'Clearer',
+  WriterStyle.shorter => 'Shorter',
+};
+
+String _cardLabel(WriterAltKind kind) => switch (kind) {
+  WriterAltKind.fix => 'FIXED',
+  WriterAltKind.professional => 'PROFESSIONAL',
+  WriterAltKind.friendly => 'FRIENDLY',
+  WriterAltKind.playful => 'PLAYFUL',
+  WriterAltKind.clearer => 'CLEARER',
+  WriterAltKind.shorter => 'SHORTER',
+};
+
+String _cardSemantics(WriterAlternative alt) => switch (alt.kind) {
+  WriterAltKind.fix => 'Fixed sentence: ${alt.text}',
+  WriterAltKind.professional => 'Professional version: ${alt.text}',
+  WriterAltKind.friendly => 'Friendly version: ${alt.text}',
+  WriterAltKind.playful => 'Playful version: ${alt.text}',
+  WriterAltKind.clearer => 'Clearer version: ${alt.text}',
+  WriterAltKind.shorter => 'Shorter version: ${alt.text}',
+};
 
 /// The card. Public so tests can build it without a keyboard.
-class WriterStrip extends StatelessWidget {
-  const WriterStrip({
+class WriterFullView extends StatelessWidget {
+  const WriterFullView({
     super.key,
     required this.controller,
     required this.theme,
     required this.size,
     required this.onClose,
-    required this.onGetPack,
+    required this.packs,
   });
 
   final WriterController controller;
   final KeyboardThemeData theme;
   final Size size;
   final VoidCallback onClose;
-  final VoidCallback onGetPack;
+
+  /// Download, Import and the Packs screen for the writing help pack (shown when it is missing).
+  final PackGetter packs;
 
   @override
   Widget build(BuildContext context) {
-    final look = ImagesLook(theme);
+    final look = WriterLook(theme);
     return SizedBox(
       width: size.width,
       height: size.height,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(6, 2, 6, 4),
+        padding: const EdgeInsets.fromLTRB(6, 4, 6, 6),
         child: DecoratedBox(
           decoration: look.glass(18),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 4, 8, 4),
+            padding: const EdgeInsets.fromLTRB(8, 5, 8, 6),
             child: ListenableBuilder(
-              listenable: controller,
+              listenable: Listenable.merge([controller, packs]),
               builder: (context, _) => LayoutBuilder(builder: (context, box) => _body(look, box.maxHeight)),
             ),
           ),
@@ -95,32 +123,107 @@ class WriterStrip extends StatelessWidget {
     );
   }
 
-  Widget _body(ImagesLook look, double height) {
+  /// No pack: how to get it. Where the store delivers it, one "Get pack" button opens the app's Packs screen;
+  /// elsewhere Download (the browser) and Import (the file in Downloads) are two steps, and after Download the
+  /// main button is Import.
+  Widget _noPack(WriterLook look, bool tight) {
+    final pack = kPackCatalog.firstWhere((p) => p.id == WriterFlow.packId);
+    final size = formatPackSize(pack.sizeBytes);
+    const title = 'Fix + rewrite';
+    final storeDelivers = packs.storeDelivers(pack.id);
+    if (storeDelivers ?? true) {
+      // The store delivers it (the old way), or the host has not answered yet (no buttons until it does).
+      return _View(
+        look: look,
+        icon: Icons.auto_awesome,
+        title: title,
+        action: storeDelivers == true
+            ? _Pill(
+                look: look,
+                label: 'Get pack',
+                semantics: 'Get the writing help pack',
+                icon: Icons.download_outlined,
+                primary: true,
+                onTap: () => unawaited(packs.openPacksScreen()),
+              )
+            : null,
+        onClose: onClose,
+        child: _Message(
+          look: look,
+          icon: Icons.inventory_2_outlined,
+          text: 'Writing help runs on your phone. It needs a one-time download of $size.',
+          hint: 'Works offline',
+          hintIcon: Icons.wifi_off,
+          tight: tight,
+        ),
+      );
+    }
+    final pending = packs.isPending(pack.id);
+    final download = _Pill(
+      look: look,
+      label: pending ? 'Download again' : 'Download',
+      semantics: pending ? 'Download the writing help pack again' : 'Download the writing help pack, $size',
+      icon: pending ? null : Icons.download_outlined,
+      primary: !pending,
+      height: _packButtonH,
+      onTap: () => unawaited(packs.download(pack)),
+    );
+    final import = _Pill(
+      look: look,
+      label: 'Import',
+      semantics: 'Import the writing help pack from Downloads',
+      icon: pending ? Icons.folder_open : null,
+      primary: pending,
+      height: _packButtonH,
+      onTap: () => unawaited(packs.importPack(pack)),
+    );
+    return _View(
+      look: look,
+      icon: Icons.auto_awesome,
+      title: title,
+      onClose: onClose,
+      child: _Scrolling(
+        child: _Message(
+          look: look,
+          icon: Icons.inventory_2_outlined,
+          text: pending
+              ? 'Downloaded? Tap Import and pick ${pack.fileName} in Downloads.'
+              : 'Writing help runs on your phone. It needs a one-time download of $size.',
+          maxLines: 3,
+          // No browser: a short note takes the hint's place, even on a short keyboard.
+          // After Download the browser note has done its job: the hint goes back to "Works offline".
+          hint: packs.noBrowser
+              ? 'No browser found to download with'
+              : pending
+              ? 'Works offline'
+              : 'Download opens your browser. The file usually starts by itself. Then come back and tap Import.',
+          hintIcon: packs.noBrowser
+              ? Icons.warning_amber_rounded
+              : pending
+              ? Icons.wifi_off
+              : Icons.open_in_browser,
+          hintColor: packs.noBrowser ? look.warn : null,
+          hintLines: 3,
+          forceHint: packs.noBrowser,
+          tight: tight,
+          actions: Wrap(spacing: 8, runSpacing: 6, children: pending ? [import, download] : [download, import]),
+        ),
+      ),
+    );
+  }
+
+  Widget _body(WriterLook look, double height) {
     final c = controller;
     // Little room (a short keyboard): the small notes under the sentences go.
-    final tight = height - _headH < 60;
+    final tight = height - _headH < 70;
     switch (c.view) {
       case WriterView.noPack:
-        return _View(
-          look: look,
-          icon: Icons.auto_awesome,
-          title: 'Fix + finish',
-          action: _Pill(look: look, label: 'Get pack', icon: Icons.download_outlined, primary: true, onTap: onGetPack),
-          onClose: onClose,
-          child: _Message(
-            look: look,
-            icon: Icons.inventory_2_outlined,
-            text: 'Writing help runs on your phone. It needs a one-time download (about 0.5-1.5 GB).',
-            hint: 'Works offline',
-            hintIcon: Icons.wifi_off,
-            tight: tight,
-          ),
-        );
+        return _noPack(look, tight);
       case WriterView.empty:
         return _View(
           look: look,
           icon: Icons.auto_awesome,
-          title: 'Fix + finish',
+          title: 'Fix + rewrite',
           onClose: onClose,
           child: _Centered(
             look: look,
@@ -143,7 +246,7 @@ class WriterStrip extends StatelessWidget {
         return _View(
           look: look,
           icon: Icons.auto_awesome,
-          title: 'Fix + finish',
+          title: 'Fix + rewrite',
           action: c.canRetry
               ? _Pill(
                   look: look,
@@ -168,16 +271,14 @@ class WriterStrip extends StatelessWidget {
         return _View(
           look: look,
           icon: Icons.auto_awesome,
-          title: 'Fixed',
-          action: _Pill(
-            look: look,
-            label: 'Replace',
-            icon: Icons.find_replace,
-            primary: true,
-            onTap: () => unawaited(c.replace()),
-          ),
+          title: 'Pick a version',
           onClose: onClose,
-          child: _Result(look: look, controller: c, height: height, onPick: (idea) => unawaited(c.insertIdea(idea))),
+          child: _Result(
+            look: look,
+            controller: c,
+            onUse: (alt) => unawaited(c.pick(alt)),
+            onAsk: (style) => unawaited(c.askStyle(style)),
+          ),
         );
       case WriterView.looksGood:
         return _View(
@@ -186,7 +287,12 @@ class WriterStrip extends StatelessWidget {
           iconColor: look.accent,
           title: 'Looks good',
           onClose: onClose,
-          child: _Result(look: look, controller: c, height: height, onPick: (idea) => unawaited(c.insertIdea(idea))),
+          child: _Result(
+            look: look,
+            controller: c,
+            onUse: (alt) => unawaited(c.pick(alt)),
+            onAsk: (style) => unawaited(c.askStyle(style)),
+          ),
         );
     }
   }
@@ -207,7 +313,7 @@ class _View extends StatelessWidget {
     this.action,
   });
 
-  final ImagesLook look;
+  final WriterLook look;
   final IconData icon;
   final Color? iconColor;
   final String title;
@@ -223,6 +329,25 @@ class _View extends StatelessWidget {
         height: _headH,
         child: Row(
           children: [
+            Semantics(
+              container: true,
+              button: true,
+              label: 'Back to the keys',
+              excludeSemantics: true,
+              onTap: onClose,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onClose,
+                child: Container(
+                  width: 30,
+                  height: 30,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: look.theme.suggestionDivider),
+                  child: Icon(Icons.arrow_back, size: 18, color: look.muted),
+                ),
+              ),
+            ),
+            const SizedBox(width: 9),
             Icon(icon, size: 18, color: iconColor ?? look.muted),
             const SizedBox(width: 7),
             Expanded(
@@ -239,25 +364,7 @@ class _View extends StatelessWidget {
                 ),
               ),
             ),
-            if (action != null) ...[action!, const SizedBox(width: 6)],
-            Semantics(
-              container: true,
-              button: true,
-              label: 'Close writing help',
-              excludeSemantics: true,
-              onTap: onClose,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: onClose,
-                child: Container(
-                  width: 30,
-                  height: 30,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(shape: BoxShape.circle, color: look.theme.suggestionDivider),
-                  child: Icon(Icons.close, size: 18, color: look.muted),
-                ),
-              ),
-            ),
+            if (action != null) ...[const SizedBox(width: 6), action!],
           ],
         ),
       ),
@@ -267,10 +374,24 @@ class _View extends StatelessWidget {
 }
 
 class _Pill extends StatefulWidget {
-  const _Pill({required this.look, required this.label, required this.onTap, this.icon, this.primary = false});
+  const _Pill({
+    required this.look,
+    required this.label,
+    required this.onTap,
+    this.semantics,
+    this.icon,
+    this.primary = false,
+    this.height = 30,
+  });
 
-  final ImagesLook look;
+  final WriterLook look;
   final String label;
+
+  /// What a screen reader says when it is not the visible label.
+  final String? semantics;
+
+  /// 30 in the header; 40 for the buttons that carry a step (Download, Import).
+  final double height;
   final IconData? icon;
   final bool primary;
   final VoidCallback onTap;
@@ -289,7 +410,7 @@ class _PillState extends State<_Pill> {
     return Semantics(
       container: true,
       button: true,
-      label: widget.label,
+      label: widget.semantics ?? widget.label,
       excludeSemantics: true,
       onTap: widget.onTap,
       child: GestureDetector(
@@ -301,15 +422,16 @@ class _PillState extends State<_Pill> {
         child: Opacity(
           opacity: _down ? 0.75 : 1,
           child: Container(
-            height: 30,
+            height: widget.height,
             padding: const EdgeInsets.symmetric(horizontal: 12),
+            alignment: Alignment.center,
             decoration: widget.primary
                 ? BoxDecoration(
                     color: look.primaryFill,
-                    borderRadius: BorderRadius.circular(15),
+                    borderRadius: BorderRadius.circular(widget.height / 2),
                     border: Border.all(color: look.theme.actionKey.border ?? look.primaryFill),
                   )
-                : look.glass(15),
+                : look.glass(widget.height / 2),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -333,6 +455,23 @@ class _PillState extends State<_Pill> {
 // Bodies
 // ---------------------------------------------------------------------------
 
+/// Centres [child] in the room there is, and scrolls when there is less (a short keyboard, a big font).
+class _Scrolling extends StatelessWidget {
+  const _Scrolling({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => SingleChildScrollView(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: box.maxHeight),
+        child: Align(alignment: Alignment.centerLeft, child: child),
+      ),
+    ),
+  );
+}
+
 /// An icon and a sentence, with a small note under them.
 class _Message extends StatelessWidget {
   const _Message({
@@ -343,15 +482,29 @@ class _Message extends StatelessWidget {
     required this.hintIcon,
     required this.tight,
     this.iconColor,
+    this.maxLines = 2,
+    this.hintColor,
+    this.hintLines = 1,
+    this.forceHint = false,
+    this.actions,
   });
 
-  final ImagesLook look;
+  final WriterLook look;
   final IconData icon;
   final Color? iconColor;
   final String text;
   final String hint;
   final IconData hintIcon;
   final bool tight;
+  final int maxLines;
+  final Color? hintColor;
+  final int hintLines;
+
+  /// The hint shows even when the keyboard is short (it is a warning, not a nicety).
+  final bool forceHint;
+
+  /// Buttons under the message (and its hint).
+  final Widget? actions;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -374,7 +527,7 @@ class _Message extends StatelessWidget {
           Expanded(
             child: Text(
               text,
-              maxLines: 2,
+              maxLines: maxLines,
               overflow: TextOverflow.ellipsis,
               textScaler: TextScaler.noScaling,
               style: look.text(size: 13.5, weight: FontWeight.w400).copyWith(height: 1.25),
@@ -382,24 +535,29 @@ class _Message extends StatelessWidget {
           ),
         ],
       ),
-      if (!tight) ...[
+      if (!tight || forceHint) ...[
         const SizedBox(height: 4),
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(hintIcon, size: 13, color: look.muted),
+            Padding(
+              padding: const EdgeInsets.only(top: 1),
+              child: Icon(hintIcon, size: 13, color: hintColor ?? look.muted),
+            ),
             const SizedBox(width: 5),
             Flexible(
               child: Text(
                 hint,
-                maxLines: 1,
+                maxLines: hintLines,
                 overflow: TextOverflow.ellipsis,
                 textScaler: TextScaler.noScaling,
-                style: look.text(size: 12, color: look.muted, weight: FontWeight.w400),
+                style: look.text(size: 12, color: hintColor ?? look.muted, weight: FontWeight.w400),
               ),
             ),
           ],
         ),
       ],
+      if (actions != null) ...[const SizedBox(height: 8), actions!],
     ],
   );
 }
@@ -413,7 +571,7 @@ class _Centered extends StatelessWidget {
     required this.tight,
   });
 
-  final ImagesLook look;
+  final WriterLook look;
   final String text;
   final String hint;
   final IconData hintIcon;
@@ -454,7 +612,7 @@ class _Centered extends StatelessWidget {
 class _Working extends StatelessWidget {
   const _Working({required this.look, required this.text, required this.tight});
 
-  final ImagesLook look;
+  final WriterLook look;
   final String text;
   final bool tight;
 
@@ -494,7 +652,7 @@ class _Working extends StatelessWidget {
 class _Bar extends StatefulWidget {
   const _Bar({required this.look});
 
-  final ImagesLook look;
+  final WriterLook look;
 
   @override
   State<_Bar> createState() => _BarState();
@@ -545,187 +703,131 @@ class _BarState extends State<_Bar> with SingleTickerProviderStateMixin {
   );
 }
 
-/// The fixed sentence (or the sentence that looks good) and the Finish chips.
+/// The versions of the sentence as cards (the fix, then the styles in their fixed order).
 class _Result extends StatelessWidget {
-  const _Result({required this.look, required this.controller, required this.height, required this.onPick});
+  const _Result({required this.look, required this.controller, required this.onUse, required this.onAsk});
 
-  final ImagesLook look;
+  final WriterLook look;
   final WriterController controller;
-
-  /// The card's inner height, to decide how many lines and whether the "Finish" label fits.
-  final double height;
-  final ValueChanged<String> onPick;
+  final ValueChanged<WriterAlternative> onUse;
+  final ValueChanged<WriterStyle> onAsk;
 
   @override
   Widget build(BuildContext context) {
     final c = controller;
-    final body = height - _headH;
-    // Very little room (a short keyboard): smaller chips, so a line of the sentence still fits.
-    final chipH = body < 49 ? 22.0 : _chipH;
-    final label = body >= _lineH * 2 + chipH + 22 + 11;
-    final used = chipH + 3 + (label ? 14 : 0) + 3;
-    final lines = math.max(1, math.min(3, ((body - used) / _lineH).floor()));
     final good = c.view == WriterView.looksGood;
-    final base = look
-        .text(size: 14, weight: FontWeight.w400, color: good ? look.muted : look.ink)
-        .copyWith(height: 1.2);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(
-          height: lines * _lineH + 1,
-          child: Semantics(
-            label: good ? 'Looks good: ${c.fixed}' : 'Fixed sentence: ${c.fixed}',
-            excludeSemantics: true,
-            child: SingleChildScrollView(
-              child: good
-                  ? Text(c.fixed, textScaler: TextScaler.noScaling, style: base)
-                  : Text.rich(_diffSpans(look, base, c.diff), textScaler: TextScaler.noScaling),
-            ),
-          ),
-        ),
-        const SizedBox(height: 3),
-        if (label)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 3),
-            child: Text(
-              'FINISH',
-              textScaler: TextScaler.noScaling,
-              style: look
-                  .text(size: 11, color: look.muted, weight: FontWeight.w600)
-                  .copyWith(letterSpacing: 0.6, height: 1),
-            ),
-          ),
-        const Spacer(),
-        _Ideas(look: look, ideas: c.ideas, loading: c.ideasLoading, height: chipH, onPick: onPick),
-      ],
+    final base = look.text(size: 14, weight: FontWeight.w400).copyWith(height: 1.25);
+    Widget card(WriterAlternative alt) => _Card(
+      look: look,
+      label: _cardLabel(alt.kind),
+      semantics: _cardSemantics(alt),
+      onTap: () => onUse(alt),
+      // Every version, the fix too, reads as one clean sentence (no crossed-out words).
+      child: Text(alt.text, textScaler: TextScaler.noScaling, style: base),
     );
-  }
-}
-
-/// Kept words plain, added words tinted and underlined, removed words struck through and faded.
-TextSpan _diffSpans(ImagesLook look, TextStyle base, List<DiffSegment> diff) {
-  final spans = <InlineSpan>[];
-  for (var i = 0; i < diff.length; i++) {
-    final s = diff[i];
-    if (i > 0) spans.add(const TextSpan(text: ' '));
-    spans.add(
-      TextSpan(
-        text: s.text,
-        style: switch (s.kind) {
-          DiffKind.kept => null,
-          DiffKind.added => TextStyle(
-            fontWeight: FontWeight.w600,
-            backgroundColor: look.theme.actionKey.fill.withValues(alpha: look.dark ? 0.22 : 0.7),
-            decoration: TextDecoration.underline,
-            decorationColor: look.accent,
-            decorationThickness: 2,
-          ),
-          DiffKind.removed => TextStyle(
-            color: look.ink.withValues(alpha: 0.5),
-            decoration: TextDecoration.lineThrough,
-            decorationColor: look.ink.withValues(alpha: 0.5),
-          ),
-        },
-      ),
-    );
-  }
-  return TextSpan(style: base, children: spans);
-}
-
-class _Ideas extends StatelessWidget {
-  const _Ideas({
-    required this.look,
-    required this.ideas,
-    required this.loading,
-    required this.height,
-    required this.onPick,
-  });
-
-  final ImagesLook look;
-  final List<String> ideas;
-  final bool loading;
-  final double height;
-  final ValueChanged<String> onPick;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!loading && ideas.isEmpty) {
-      return SizedBox(
-        height: height,
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: Text(
-            'No ideas to finish this one',
-            textScaler: TextScaler.noScaling,
-            style: look.text(size: 12, color: look.muted, weight: FontWeight.w400),
-          ),
-        ),
-      );
+    Widget styleCard(WriterStyle style) {
+      final name = writerStyleName(style);
+      final label = _cardLabel(WriterAltKind.of(style));
+      final text = c.styleText(style);
+      if (text != null) return card(WriterAlternative(kind: WriterAltKind.of(style), text: text));
+      final muted = base.copyWith(color: look.muted);
+      switch (c.styleState(style)) {
+        case WriterStyleState.none:
+          return _Card(
+            look: look,
+            label: label,
+            semantics: 'No good ${name.toLowerCase()} version. Tap to try again',
+            onTap: () => onAsk(style),
+            child: Text('No good version \u00b7 tap to try again', textScaler: TextScaler.noScaling, style: muted),
+          );
+        case WriterStyleState.working:
+        case WriterStyleState.idle when c.stylesQueued:
+          return _Card(
+            look: look,
+            label: label,
+            semantics: '$name version, writing',
+            child: Text('Writing...', textScaler: TextScaler.noScaling, style: muted),
+          );
+        // Stopped before its turn: nothing to show.
+        case WriterStyleState.idle:
+        case WriterStyleState.done:
+          return const SizedBox.shrink();
+      }
     }
-    return SizedBox(
-      height: height,
-      child: Row(
+
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final idea in ideas)
-            Flexible(
-              child: Padding(
-                padding: const EdgeInsets.only(right: 5),
-                child: _Chip(look: look, text: idea, height: height, onTap: () => onPick(idea)),
+          if (good)
+            _Card(
+              look: look,
+              label: 'AS TYPED',
+              semantics: 'Looks good: ${c.original}',
+              child: Text(
+                c.original,
+                textScaler: TextScaler.noScaling,
+                style: base.copyWith(color: look.muted),
               ),
             ),
-          if (loading)
-            for (var i = ideas.length; i < 3; i++)
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(right: 5),
-                  child: Semantics(
-                    label: 'Looking for ideas',
-                    excludeSemantics: true,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: look.ink.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(13),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+          // The fix, then one card per style in the fixed order: the version, a "Writing..." card while it is
+          // not ready, or a card to try again.
+          for (final alt in c.alternatives.where((a) => a.kind == WriterAltKind.fix)) card(alt),
+          for (final style in c.styles) styleCard(style),
         ],
       ),
     );
   }
 }
 
-class _Chip extends StatelessWidget {
-  const _Chip({required this.look, required this.text, required this.height, required this.onTap});
+/// One version of the sentence: a small label above the words. The whole card is the button.
+class _Card extends StatelessWidget {
+  const _Card({required this.look, required this.label, required this.semantics, required this.child, this.onTap});
 
-  final ImagesLook look;
-  final String text;
-  final double height;
-  final VoidCallback onTap;
+  final WriterLook look;
+  final String label;
+  final String semantics;
+  final Widget child;
+
+  /// Null for the sentence as typed and for a card that is still being made (they are only shown).
+  final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    button: true,
-    label: 'Finish with: $text',
-    excludeSemantics: true,
-    onTap: onTap,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 5),
+    child: Semantics(
+      container: true,
+      button: onTap != null,
+      label: semantics,
+      excludeSemantics: true,
       onTap: onTap,
-      child: Container(
-        height: height,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        alignment: Alignment.center,
-        decoration: look.glass(height / 2),
-        child: Text(
-          text,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textScaler: TextScaler.noScaling,
-          style: look.text(size: 12.5, weight: FontWeight.w400),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(10, 5, 10, 5),
+          decoration: onTap == null
+              ? BoxDecoration(
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(color: look.theme.suggestionDivider),
+                )
+              : look.glass(13),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // The small label sits on its own line above the words, so they get the full width of the card.
+              Text(
+                label,
+                maxLines: 1,
+                textScaler: TextScaler.noScaling,
+                style: look
+                    .text(size: 10, color: look.muted, weight: FontWeight.w600)
+                    .copyWith(letterSpacing: 0.5, height: 1),
+              ),
+              const SizedBox(height: 3),
+              child,
+            ],
+          ),
         ),
       ),
     ),

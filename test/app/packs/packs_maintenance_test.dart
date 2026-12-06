@@ -228,6 +228,7 @@ void main() {
     final f = AppFakes();
     when(() => f.platform.listPacks()).thenAnswer((_) async => const []);
     await _pump(tester, f, _FakeMaintenance());
+    await tester.scrollUntilVisible(find.text('Verify installed packs'), 300);
     await tester.tap(find.text('Verify installed packs'));
     await tester.pumpAndSettle();
     expect(find.text('1 installed packs checked. All files match.'), findsNothing);
@@ -238,6 +239,7 @@ void main() {
     final f = AppFakes();
     when(() => f.platform.listPacks()).thenAnswer((_) async => [_translation()]);
     await _pump(tester, f, _FakeMaintenance(storage: PackStorage(freeBytes: 500 * 1024 * 1024)));
+    await tester.scrollUntilVisible(find.textContaining('free on this phone'), 300);
     expect(find.textContaining('${formatBytes(500 * 1024 * 1024)} free on this phone.'), findsOneWidget);
   });
 
@@ -245,6 +247,7 @@ void main() {
     final f = AppFakes();
     when(() => f.platform.listPacks()).thenAnswer((_) async => [_translation()]);
     await _pump(tester, f, _FakeMaintenance());
+    await tester.scrollUntilVisible(find.textContaining('Installed packs use'), 300);
     expect(find.textContaining('free on this phone'), findsNothing);
     expect(find.textContaining('Installed packs use'), findsOneWidget);
   });

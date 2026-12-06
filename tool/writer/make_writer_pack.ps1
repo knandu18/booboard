@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Builds the dev-signed BooBoard writing-help test pack (writer-qwen35-0-8b.boopack) on the PC.
+# Builds the dev-signed BooBoard writing-help pack (writer-qwen35-2b.boopack, Qwen3.5 2B Q4_K_M) on the PC.
+# (Until 1.9.0 the pack was writer-qwen35-0-8b with Qwen3.5 0.8B Q4_0; the 2B model fixes clearly more in the
+# 2026-12-02 tests, see .design/writer-test/report4.txt.)
 # Everything is local: no downloads. Needs the pinned GGUF (see README.md).
 #
 #   powershell -ExecutionPolicy Bypass -File tool\writer\make_writer_pack.ps1
@@ -10,10 +12,10 @@
 # The release pack key is never used: -KeyPath is refused if it points into a "release" folder.
 param(
   [string]$WriterDir = (Join-Path $env:USERPROFILE '.booboard\packs\download\writer'),
-  [string]$ModelFile = 'Qwen3.5-0.8B-Q4_0.gguf',
+  [string]$ModelFile = 'Qwen3.5-2B-Q4_K_M.gguf',
   [string]$KeyPath = (Join-Path $env:USERPROFILE '.booboard\keys\pack-dev.pem'),
-  [string]$StagingDir = (Join-Path $env:USERPROFILE '.booboard\packs\staging\writer-qwen35-0-8b'),
-  [string]$OutPack = (Join-Path $env:USERPROFILE '.booboard\packs\signed\dev-signed\writer-qwen35-0-8b.boopack'),
+  [string]$StagingDir = (Join-Path $env:USERPROFILE '.booboard\packs\staging\writer-qwen35-2b'),
+  [string]$OutPack = (Join-Path $env:USERPROFILE '.booboard\packs\signed\dev-signed\writer-qwen35-2b.boopack'),
   [string]$LicenseFile = (Join-Path $PSScriptRoot 'pack-files/LICENSE.txt')
 )
 
@@ -51,7 +53,7 @@ New-Item -ItemType Directory -Force $StagingDir | Out-Null
 Copy-Item -LiteralPath $model -Destination (Join-Path $StagingDir 'model.gguf')
 
 # The pack's own description (read by the :writer helper and by writerInfo). Keys: see WriterPack.kt.
-$writerJson = '{"model":"model.gguf","template":"chatml_nothink","bos":"","name":"Qwen3.5 0.8B","threads":4,"context":2048}'
+$writerJson = '{"model":"model.gguf","template":"chatml_nothink","bos":"","name":"Qwen3.5 2B","threads":4,"context":2048}'
 [IO.File]::WriteAllText((Join-Path $StagingDir 'writer.json'), $writerJson + "`n", (New-Object Text.UTF8Encoding($false)))
 
 if ($LicenseFile) {
@@ -60,7 +62,7 @@ if ($LicenseFile) {
   $text = @"
 *** PLACEHOLDER: the full licence text is still to be added before release. ***
 
-Model:   Qwen3.5 0.8B (Qwen team, Alibaba Cloud), GGUF Q4_0 conversion.
+Model:   Qwen3.5 2B (Qwen team, Alibaba Cloud), GGUF Q4_K_M conversion.
          Licence: Apache-2.0.
 Source:  $sourceRepo at revision $sourceRev ($ModelFile).
 
@@ -74,8 +76,8 @@ Write-Host "== sign (dev key) -> $OutPack"
 New-Item -ItemType Directory -Force (Split-Path $OutPack) | Out-Null
 Push-Location $repo
 try {
-  & dart run tool/make_pack.dart --dir $StagingDir --id writer-qwen35-0-8b --kind writer `
-    --name 'Writing help (Qwen3.5 0.8B)' --languages en --engine llama-cpp-gguf --license Apache-2.0 `
+  & dart run tool/make_pack.dart --dir $StagingDir --id writer-qwen35-2b --kind writer `
+    --name 'Writing help (Qwen3.5 2B)' --languages en --engine llama-cpp-gguf --license Apache-2.0 `
     --version 1 --key $KeyPath --out $OutPack
   Assert-Exit 'make_pack'
   $pub = Join-Path ([IO.Path]::GetTempPath()) ('boopack-dev-pub-' + [Guid]::NewGuid().ToString('N') + '.pem')

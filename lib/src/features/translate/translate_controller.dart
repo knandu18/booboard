@@ -82,6 +82,17 @@ class TranslateController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Translates the typed text again, without retyping (a pack was installed). Does nothing when nothing is
+  /// typed.
+  void retry() {
+    if (_disposed || _source.trim().isEmpty) return;
+    _generation++;
+    _timer?.cancel();
+    _status = TranslateStatus.waiting;
+    notifyListeners();
+    unawaited(_run());
+  }
+
   void append(String text) => setSource(_source + text);
 
   void backspace() {

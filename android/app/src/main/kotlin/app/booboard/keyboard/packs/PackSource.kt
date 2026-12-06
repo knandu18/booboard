@@ -48,6 +48,9 @@ object StoreCatalog {
     )
 
     fun byId(id: String): Entry? = entries.firstOrNull { it.id == id }
+
+    /** The ids the store delivers through [source]: all of the catalogue in play, none for an import-only build. */
+    fun idsFor(source: PackSource): List<String> = if (source.storeDelivered) entries.map { it.id } else emptyList()
 }
 
 /** Import-only source: the foss flavour. `PackSources.forBuild` lives in each flavour's source set. */

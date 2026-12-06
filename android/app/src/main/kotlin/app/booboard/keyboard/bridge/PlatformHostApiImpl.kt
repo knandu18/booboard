@@ -12,7 +12,8 @@ import app.booboard.keyboard.security.SecureStore
 import app.booboard.keyboard.security.SecureStoreException
 import java.io.File
 
-internal enum class EngineRole { IME, APP }
+/** Who published a change. [SCREEN] is a native screen (no engine), so both engines are told. */
+internal enum class EngineRole { IME, APP, SCREEN }
 
 /** Calls available to both engines. Secure-store calls arrive on a background thread. */
 internal class PlatformHostApiImpl(

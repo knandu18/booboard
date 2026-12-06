@@ -34,6 +34,14 @@ abstract interface class KeyRedirect {
   void onEnter();
 }
 
+/// A [KeyRedirect] whose box also takes swiped words (the translator). Search boxes stay plain
+/// [KeyRedirect]s: a swipe there would type a word into a search nobody meant to start.
+abstract interface class SwipeKeyRedirect implements KeyRedirect {
+  /// What the box holds now: the words before a swipe help decode it, and its last character says whether
+  /// the word needs a space before it.
+  String get text;
+}
+
 /// What a [SuggestionDecorator] sees.
 @immutable
 class SuggestionQuery {
@@ -1146,7 +1154,9 @@ class InputController {
   /// Decodes and commits a swiped path. Safe to call without checking the
   /// field: password and raw fields ignore it.
   Future<void> commitSwipe(GesturePath path) async {
-    if (!field.value.allowsSwipe || _raw || !settings.swipe.enabled || redirect.value != null || composerActive) {
+    final r = redirect.value;
+    if (r is SwipeKeyRedirect) return _commitSwipeTo(r, path);
+    if (!field.value.allowsSwipe || _raw || !settings.swipe.enabled || r != null || composerActive) {
       return;
     }
     var candidates = await _decoder.decode(path, previousWords: List.of(_previous));
@@ -1187,6 +1197,41 @@ class InputController {
     } finally {
       _end();
     }
+  }
+
+  /// A swipe into a panel's own box ([SwipeKeyRedirect]): the best word goes in with a space before it when
+  /// needed and one after it, cased by Shift like a swipe into the app. Nothing is learned and no suggestions show:
+  /// the box is not the app's field.
+  Future<void> _commitSwipeTo(SwipeKeyRedirect r, GesturePath path) async {
+    if (!settings.swipe.enabled || composerActive) return;
+    final words = r.text.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    final before = words.length <= 3 ? words : words.sublist(words.length - 3);
+    var candidates = await _decoder.decode(path, previousWords: before);
+    final t = swipeTransform.value;
+    if (t != null) {
+      try {
+        candidates = t(candidates);
+      } on Object catch (e) {
+        BooBoardLog.w('Input', 'swipe transform failed', e.runtimeType);
+      }
+    }
+    // The panel may have closed while the path was decoded.
+    if (candidates.isEmpty || !identical(redirect.value, r)) return;
+    var word = candidates.first.text;
+    switch (shift.value) {
+      case ShiftState.once:
+        final chars = word.characters;
+        if (chars.isNotEmpty) word = '${chars.first.toUpperCase()}${chars.skip(1)}';
+      case ShiftState.caps:
+        word = word.toUpperCase();
+      case ShiftState.off:
+        break;
+    }
+    final prev = r.text.characters.isEmpty ? null : r.text.characters.last;
+    final needsLead = prev != null && (_isLetter(prev) || _isDigit(prev) || _rules.addsSpaceAfter(prev));
+    r.onText(needsLead ? ' $word' : word);
+    r.onSpace();
+    _consumeShift();
   }
 
   // ---- Composer (Wave 4) --------------------------------------------------

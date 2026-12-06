@@ -257,12 +257,11 @@ void main() {
 
     const noPredictions = BooBoardSettings(typing: TypingSettings(nextWordPrediction: false));
 
-    testWidgets('the toolbar has no Text editing, modes or Images buttons without a feature', (tester) async {
+    testWidgets('the toolbar has no Text editing or modes buttons without a feature', (tester) async {
       await boot(tester, settings: noPredictions);
       expect(find.bySemanticsLabel('Emoji'), findsOneWidget);
       expect(find.bySemanticsLabel('Text editing'), findsNothing);
       expect(find.bySemanticsLabel('One-handed and floating'), findsNothing);
-      expect(find.bySemanticsLabel('Create images'), findsNothing);
     });
 
     testWidgets('long-pressing the Settings gear shows the tools menu; its entries call the hooks', (tester) async {
@@ -289,17 +288,6 @@ void main() {
       await tester.tap(find.bySemanticsLabel('BooBoard settings'));
       await tester.pump();
       verify(() => h.host.openSettings(any())).called(1);
-    });
-
-    testWidgets('the Images button appears when a feature provides it', (tester) async {
-      var images = 0;
-      await boot(
-        tester,
-        settings: noPredictions,
-        hooks: KeyboardHooks(onImages: () => images++),
-      );
-      await tester.tap(find.bySemanticsLabel('Create images'));
-      expect(images, 1);
     });
 
     testWidgets('a frame decides the window layout and wraps the keyboard', (tester) async {

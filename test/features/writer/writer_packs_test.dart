@@ -11,9 +11,9 @@ import 'package:mocktail/mocktail.dart';
 import '../../app/support/app_fakes.dart';
 
 PackInfoMessage _writer() => PackInfoMessage(
-  id: 'writer-qwen35-0-8b', // the published pack's id, so its Download row is gone once installed
+  id: 'writer-qwen3-0-6b-v2', // the published pack's id, so its Download row is gone once installed
   kind: PackKind.writer,
-  name: 'Writing help (Qwen3.5 0.8B)',
+  name: 'Writing help (Qwen3 0.6B)',
   version: 1,
   languages: const ['en'],
   sizeBytes: 600 * 1024 * 1024,
@@ -31,7 +31,7 @@ void main() {
       const MaterialApp(localizationsDelegates: booboardLocalizationsDelegates, home: PacksScreen()),
     );
     await tester.scrollUntilVisible(
-      find.text('Writing help (Qwen3.5 0.8B)'),
+      find.text('Writing help (Qwen3 0.6B)'),
       200,
       scrollable: find.byType(Scrollable).first,
     );

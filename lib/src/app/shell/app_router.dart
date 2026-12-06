@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../about/about_screen.dart';
 import '../chinese/chinese_screen.dart';
-import '../images/images_screen.dart';
 import '../japanese/japanese_screen.dart';
 import '../privacy/privacy_center_screen.dart';
 import '../routes.dart';
@@ -39,7 +38,6 @@ Widget screenForRoute(String route) => switch (route) {
   BooBoardRoutes.packs => const PacksScreen(),
   BooBoardRoutes.chinese => const ChineseScreen(),
   BooBoardRoutes.japanese => const JapaneseScreen(),
-  BooBoardRoutes.images => const ImagesScreen(),
   _ => const HomeScreen(),
 };
 

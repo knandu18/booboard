@@ -209,9 +209,8 @@ class AppInfoMessage {
 // ---------------------------------------------------------------------------
 
 /// Wave 4 adds `dictionary` (Chinese and Japanese conversion data, read from the pack folder).
-/// Images adds `image` (the picture model, read by the `:images` helper process). New kinds are appended.
 /// Writing help adds `writer` (a small language model, read by the `:writer` helper process).
-enum PackKind { voice, translation, dictionary, image, writer }
+enum PackKind { voice, translation, dictionary, writer }
 
 /// An installed, verified model pack (see docs/waves/wave3/COMMON.md, "Pack format").
 class PackInfoMessage {
@@ -319,7 +318,7 @@ class VoiceEventMessage {
   String? errorCode;
 }
 
-/// Whether writing help (the ✨ Fix + finish strip) can run. See [ImeHostApi.writerInfo].
+/// Whether writing help (the ✨ Fix + rewrite strip) can run. See [ImeHostApi.writerInfo].
 enum WriterAvailability {
   /// This build has no writing engine (built without `-P booboardWriter=true`), or this phone's CPU type has none
   /// (only arm64-v8a and x86_64 do).
@@ -394,86 +393,6 @@ class WriterResultMessage {
 
   /// Time for this call in milliseconds, including a model load if one happened.
   int millis;
-}
-
-/// Result of [ImeHostApi.makeImage].
-enum ImageStartStatus {
-  /// The helper was asked to make the picture; progress and the result arrive via ImeFlutterApi.onImageEvent.
-  started,
-
-  /// No image pack is installed (or its model files are missing).
-  noPack,
-
-  /// This phone's CPU type has no image engine (only arm64-v8a and x86_64 do), or the helper cannot start.
-  unsupported,
-
-  /// A picture is already being made. One at a time.
-  busy,
-}
-
-/// Result of [ImeHostApi.insertImage].
-enum ImageInsertStatus {
-  /// Committed into the focused field with InputConnection.commitContent.
-  inserted,
-
-  /// The focused app does not accept image/png (EditorInfo content MIME types) or refused it; the panel offers Share.
-  notAccepted,
-
-  /// The file is missing, not a picture made by BooBoard (outside cache/images), or another error.
-  failed,
-}
-
-class ImageRequestMessage {
-  ImageRequestMessage({required this.prompt});
-
-  /// The words to turn into a picture. Never logged, on either side.
-  String prompt;
-
-  /// Null picks a random seed.
-  int? seed;
-}
-
-enum ImageEventKind {
-  /// The model is being loaded (first picture after a pause; takes a few seconds).
-  loading,
-
-  /// Sampling: [ImageEventMessage.step] of [ImageEventMessage.steps].
-  step,
-
-  /// The picture is being decoded.
-  decoding,
-
-  /// Finished: [ImageEventMessage.path] is a PNG in the keyboard's cache, [ImageEventMessage.millis] the time taken.
-  /// Only the last few pictures are kept there.
-  done,
-
-  /// Stopped by stopImage. Last event.
-  cancelled,
-
-  /// Failed ([ImageEventMessage.error]). Last event.
-  error,
-}
-
-class ImageEventMessage {
-  ImageEventMessage({required this.kind, required this.step, required this.steps});
-
-  ImageEventKind kind;
-
-  /// 1-based sampling step, only meaningful for [ImageEventKind.step].
-  int step;
-
-  /// Total sampling steps (4 for now), only meaningful for [ImageEventKind.step].
-  int steps;
-
-  /// Only for [ImageEventKind.done].
-  String? path;
-
-  /// Only for [ImageEventKind.done]: loading plus making, in milliseconds.
-  int? millis;
-
-  /// Only for [ImageEventKind.error]: 'unsupported' (no engine on this phone), 'load_failed', 'failed',
-  /// 'busy', 'helper_died' (the helper process was closed, most likely for memory). Never contains the prompt.
-  String? error;
 }
 
 // ---------------------------------------------------------------------------
@@ -551,29 +470,7 @@ abstract class ImeHostApi {
   /// Stop and discard: no more text events, then `stopped`.
   void cancelVoice();
 
-  // Images (offline picture making in the `:images` helper process) ---------
-
-  /// Asks the helper to make one picture with the installed image pack (512x512, 4 steps). Returns once the
-  /// request was handed over; progress and the result arrive via ImeFlutterApi.onImageEvent. One at a time.
-  @async
-  ImageStartStatus makeImage(ImageRequestMessage request);
-
-  /// Asks the helper to stop the picture being made: a `cancelled` event follows. Does nothing when idle.
-  void stopImage();
-
-  /// Inserts the picture at [path] (a PNG made by makeImage) into the focused field through a content URI.
-  ImageInsertStatus insertImage(String path);
-
-  /// Saves a copy to Pictures/BooBoard (MediaStore). Returns false on failure.
-  bool saveImage(String path);
-
-  /// Opens the system share sheet for the picture.
-  void shareImage(String path);
-
-  /// Opens https://booboard.com/report in the browser (BooBoard itself stays offline; nothing is attached).
-  void openImageReportPage();
-
-  // Writing help (✨ Fix + finish, a small language model in the `:writer` helper process) ---------------------
+  // Writing help (✨ Fix + rewrite, a small language model in the `:writer` helper process) ---------------------
 
   /// Whether writing help can run, and the installed pack's prompt format. Cheap; call when the strip opens.
   WriterInfoMessage writerInfo();
@@ -598,6 +495,23 @@ abstract class ImeHostApi {
 
   /// Frees the loaded translation model (panel closed, memory pressure).
   void releaseTranslator();
+
+  // Model packs from the keyboard (writing help and translate panels) ---------------------------------------
+
+  /// Ids of the packs the store delivers in this build (play); empty when every pack is imported from a file
+  /// (foss). The panels send these to the app's Packs screen and offer Download + Import for the rest.
+  List<String> storePackIds();
+
+  /// Same as AppHostApi.openPackDownload, started from the keyboard: the user's browser downloads the
+  /// published pack file [fileName] (BooBoard has no internet permission). Throws code `bad_link` for an
+  /// unknown file name and `no_browser` when no app can open the link.
+  void openPackDownload(String fileName);
+
+  /// Opens BooBoard's small import screen over the app being typed in: the system file picker starts in
+  /// Downloads, the chosen file is checked (signature, hashes) and installed like AppHostApi.importPack, the
+  /// result shows in a small dialog, and the screen closes. [fileName] is the file the panel expects (shown as
+  /// a hint; any valid pack is accepted). An install announces DataSections.packs to both engines.
+  void openPackImport(String fileName);
 
   // State sync (Dart may start after Kotlin already received callbacks) ------
   WindowMetricsMessage getWindowMetrics();
@@ -786,10 +700,6 @@ abstract class ImeFlutterApi {
   /// Voice typing events (Wave 3-D), in order, on the main thread.
   @asyncCallback
   void onVoiceEvent(VoiceEventMessage event);
-
-  /// Picture making events (Images), in order, on the main thread. The last one is `done`, `cancelled` or `error`.
-  @asyncCallback
-  void onImageEvent(ImageEventMessage event);
 }
 
 @FlutterApi()

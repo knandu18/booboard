@@ -272,15 +272,13 @@ enum class ContextMenuAction(val raw: Int) {
 
 /**
  * Wave 4 adds `dictionary` (Chinese and Japanese conversion data, read from the pack folder).
- * Images adds `image` (the picture model, read by the `:images` helper process). New kinds are appended.
  * Writing help adds `writer` (a small language model, read by the `:writer` helper process).
  */
 enum class PackKind(val raw: Int) {
   VOICE(0),
   TRANSLATION(1),
   DICTIONARY(2),
-  IMAGE(3),
-  WRITER(4);
+  WRITER(3);
 
   companion object {
     private val pigeonValues = values()
@@ -346,7 +344,7 @@ enum class VoiceEventKind(val raw: Int) {
   }
 }
 
-/** Whether writing help (the ✨ Fix + finish strip) can run. See [ImeHostApi.writerInfo]. */
+/** Whether writing help (the ✨ Fix + rewrite strip) can run. See [ImeHostApi.writerInfo]. */
 enum class WriterAvailability(val raw: Int) {
   /**
    * This build has no writing engine (built without `-P booboardWriter=true`), or this phone's CPU type has none
@@ -362,70 +360,6 @@ enum class WriterAvailability(val raw: Int) {
     private val pigeonValues = values()
 
     fun ofRaw(raw: Int): WriterAvailability? {
-      return pigeonValues.getOrNull(raw)
-    }
-  }
-}
-
-/** Result of [ImeHostApi.makeImage]. */
-enum class ImageStartStatus(val raw: Int) {
-  /** The helper was asked to make the picture; progress and the result arrive via ImeFlutterApi.onImageEvent. */
-  STARTED(0),
-  /** No image pack is installed (or its model files are missing). */
-  NO_PACK(1),
-  /** This phone's CPU type has no image engine (only arm64-v8a and x86_64 do), or the helper cannot start. */
-  UNSUPPORTED(2),
-  /** A picture is already being made. One at a time. */
-  BUSY(3);
-
-  companion object {
-    private val pigeonValues = values()
-
-    fun ofRaw(raw: Int): ImageStartStatus? {
-      return pigeonValues.getOrNull(raw)
-    }
-  }
-}
-
-/** Result of [ImeHostApi.insertImage]. */
-enum class ImageInsertStatus(val raw: Int) {
-  /** Committed into the focused field with InputConnection.commitContent. */
-  INSERTED(0),
-  /** The focused app does not accept image/png (EditorInfo content MIME types) or refused it; the panel offers Share. */
-  NOT_ACCEPTED(1),
-  /** The file is missing, not a picture made by BooBoard (outside cache/images), or another error. */
-  FAILED(2);
-
-  companion object {
-    private val pigeonValues = values()
-
-    fun ofRaw(raw: Int): ImageInsertStatus? {
-      return pigeonValues.getOrNull(raw)
-    }
-  }
-}
-
-enum class ImageEventKind(val raw: Int) {
-  /** The model is being loaded (first picture after a pause; takes a few seconds). */
-  LOADING(0),
-  /** Sampling: [ImageEventMessage.step] of [ImageEventMessage.steps]. */
-  STEP(1),
-  /** The picture is being decoded. */
-  DECODING(2),
-  /**
-   * Finished: [ImageEventMessage.path] is a PNG in the keyboard's cache, [ImageEventMessage.millis] the time taken.
-   * Only the last few pictures are kept there.
-   */
-  DONE(3),
-  /** Stopped by stopImage. Last event. */
-  CANCELLED(4),
-  /** Failed ([ImageEventMessage.error]). Last event. */
-  ERROR(5);
-
-  companion object {
-    private val pigeonValues = values()
-
-    fun ofRaw(raw: Int): ImageEventKind? {
       return pigeonValues.getOrNull(raw)
     }
   }
@@ -1540,114 +1474,6 @@ data class WriterResultMessage (
     return "WriterResultMessage(status=$status, text=$text, millis=$millis)"
   }
 }
-
-/** Generated class from Pigeon that represents data sent in messages. */
-data class ImageRequestMessage (
-  /** The words to turn into a picture. Never logged, on either side. */
-  val prompt: String,
-  /** Null picks a random seed. */
-  val seed: Long? = null
-)
- {
-  companion object {
-    fun fromList(pigeonVar_list: List<Any?>): ImageRequestMessage {
-      val prompt = pigeonVar_list[0] as String
-      val seed = pigeonVar_list[1] as Long?
-      return ImageRequestMessage(prompt, seed)
-    }
-  }
-  fun toList(): List<Any?> {
-    return listOf(
-      prompt,
-      seed,
-    )
-  }
-  override fun equals(other: Any?): Boolean {
-    if (other == null || other.javaClass != javaClass) {
-      return false
-    }
-    if (this === other) {
-      return true
-    }
-    val other = other as ImageRequestMessage
-    return MessagesPigeonUtils.deepEquals(this.prompt, other.prompt) && MessagesPigeonUtils.deepEquals(this.seed, other.seed)
-  }
-
-  override fun hashCode(): Int {
-    var result = javaClass.hashCode()
-    result = 31 * result + MessagesPigeonUtils.deepHash(this.prompt)
-    result = 31 * result + MessagesPigeonUtils.deepHash(this.seed)
-    return result
-  }
-  override fun toString(): String {
-    return "ImageRequestMessage(prompt=$prompt, seed=$seed)"
-  }
-}
-
-/** Generated class from Pigeon that represents data sent in messages. */
-data class ImageEventMessage (
-  val kind: ImageEventKind,
-  /** 1-based sampling step, only meaningful for [ImageEventKind.step]. */
-  val step: Long,
-  /** Total sampling steps (4 for now), only meaningful for [ImageEventKind.step]. */
-  val steps: Long,
-  /** Only for [ImageEventKind.done]. */
-  val path: String? = null,
-  /** Only for [ImageEventKind.done]: loading plus making, in milliseconds. */
-  val millis: Long? = null,
-  /**
-   * Only for [ImageEventKind.error]: 'unsupported' (no engine on this phone), 'load_failed', 'failed',
-   * 'busy', 'helper_died' (the helper process was closed, most likely for memory). Never contains the prompt.
-   */
-  val error: String? = null
-)
- {
-  companion object {
-    fun fromList(pigeonVar_list: List<Any?>): ImageEventMessage {
-      val kind = pigeonVar_list[0] as ImageEventKind
-      val step = pigeonVar_list[1] as Long
-      val steps = pigeonVar_list[2] as Long
-      val path = pigeonVar_list[3] as String?
-      val millis = pigeonVar_list[4] as Long?
-      val error = pigeonVar_list[5] as String?
-      return ImageEventMessage(kind, step, steps, path, millis, error)
-    }
-  }
-  fun toList(): List<Any?> {
-    return listOf(
-      kind,
-      step,
-      steps,
-      path,
-      millis,
-      error,
-    )
-  }
-  override fun equals(other: Any?): Boolean {
-    if (other == null || other.javaClass != javaClass) {
-      return false
-    }
-    if (this === other) {
-      return true
-    }
-    val other = other as ImageEventMessage
-    return MessagesPigeonUtils.deepEquals(this.kind, other.kind) && MessagesPigeonUtils.deepEquals(this.step, other.step) && MessagesPigeonUtils.deepEquals(this.steps, other.steps) && MessagesPigeonUtils.deepEquals(this.path, other.path) && MessagesPigeonUtils.deepEquals(this.millis, other.millis) && MessagesPigeonUtils.deepEquals(this.error, other.error)
-  }
-
-  override fun hashCode(): Int {
-    var result = javaClass.hashCode()
-    result = 31 * result + MessagesPigeonUtils.deepHash(this.kind)
-    result = 31 * result + MessagesPigeonUtils.deepHash(this.step)
-    result = 31 * result + MessagesPigeonUtils.deepHash(this.steps)
-    result = 31 * result + MessagesPigeonUtils.deepHash(this.path)
-    result = 31 * result + MessagesPigeonUtils.deepHash(this.millis)
-    result = 31 * result + MessagesPigeonUtils.deepHash(this.error)
-    return result
-  }
-  override fun toString(): String {
-    return "ImageEventMessage(kind=$kind, step=$step, steps=$steps, path=$path, millis=$millis, error=$error)"
-  }
-}
 private open class MessagesPigeonCodec : StandardMessageCodec() {
   override fun readValueOfType(type: Byte, buffer: ByteBuffer): Any? {
     return when (type) {
@@ -1697,128 +1523,103 @@ private open class MessagesPigeonCodec : StandardMessageCodec() {
         }
       }
       138.toByte() -> {
-        (readValue(buffer) as Long?)?.let {
-          ImageStartStatus.ofRaw(it.toInt())
-        }
-      }
-      139.toByte() -> {
-        (readValue(buffer) as Long?)?.let {
-          ImageInsertStatus.ofRaw(it.toInt())
-        }
-      }
-      140.toByte() -> {
-        (readValue(buffer) as Long?)?.let {
-          ImageEventKind.ofRaw(it.toInt())
-        }
-      }
-      141.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           EditorInfoMessage.fromList(it)
         }
       }
-      142.toByte() -> {
+      139.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           SelectionMessage.fromList(it)
         }
       }
-      143.toByte() -> {
+      140.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           SurroundingTextMessage.fromList(it)
         }
       }
-      144.toByte() -> {
+      141.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           ClipMessage.fromList(it)
         }
       }
-      145.toByte() -> {
+      142.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           WindowMetricsMessage.fromList(it)
         }
       }
-      146.toByte() -> {
+      143.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           SystemColorsMessage.fromList(it)
         }
       }
-      147.toByte() -> {
+      144.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           RectMessage.fromList(it)
         }
       }
-      148.toByte() -> {
+      145.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           WindowLayoutMessage.fromList(it)
         }
       }
-      149.toByte() -> {
+      146.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           FeedbackConfigMessage.fromList(it)
         }
       }
-      150.toByte() -> {
+      147.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           SecureBlobInfo.fromList(it)
         }
       }
-      151.toByte() -> {
+      148.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           AppInfoMessage.fromList(it)
         }
       }
-      152.toByte() -> {
+      149.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           PackInfoMessage.fromList(it)
         }
       }
-      153.toByte() -> {
+      150.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           PackCheckMessage.fromList(it)
         }
       }
-      154.toByte() -> {
+      151.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           PackStorageMessage.fromList(it)
         }
       }
-      155.toByte() -> {
+      152.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           PackOfferMessage.fromList(it)
         }
       }
-      156.toByte() -> {
+      153.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           VoiceRequestMessage.fromList(it)
         }
       }
-      157.toByte() -> {
+      154.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           VoiceEventMessage.fromList(it)
         }
       }
-      158.toByte() -> {
+      155.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           WriterInfoMessage.fromList(it)
         }
       }
-      159.toByte() -> {
+      156.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           WriterRequestMessage.fromList(it)
         }
       }
-      160.toByte() -> {
+      157.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           WriterResultMessage.fromList(it)
-        }
-      }
-      161.toByte() -> {
-        (readValue(buffer) as? List<Any?>)?.let {
-          ImageRequestMessage.fromList(it)
-        }
-      }
-      162.toByte() -> {
-        (readValue(buffer) as? List<Any?>)?.let {
-          ImageEventMessage.fromList(it)
         }
       }
       else -> super.readValueOfType(type, buffer)
@@ -1862,104 +1663,84 @@ private open class MessagesPigeonCodec : StandardMessageCodec() {
         stream.write(137)
         writeValue(stream, value.raw.toLong())
       }
-      is ImageStartStatus -> {
-        stream.write(138)
-        writeValue(stream, value.raw.toLong())
-      }
-      is ImageInsertStatus -> {
-        stream.write(139)
-        writeValue(stream, value.raw.toLong())
-      }
-      is ImageEventKind -> {
-        stream.write(140)
-        writeValue(stream, value.raw.toLong())
-      }
       is EditorInfoMessage -> {
-        stream.write(141)
+        stream.write(138)
         writeValue(stream, value.toList())
       }
       is SelectionMessage -> {
-        stream.write(142)
+        stream.write(139)
         writeValue(stream, value.toList())
       }
       is SurroundingTextMessage -> {
-        stream.write(143)
+        stream.write(140)
         writeValue(stream, value.toList())
       }
       is ClipMessage -> {
-        stream.write(144)
+        stream.write(141)
         writeValue(stream, value.toList())
       }
       is WindowMetricsMessage -> {
-        stream.write(145)
+        stream.write(142)
         writeValue(stream, value.toList())
       }
       is SystemColorsMessage -> {
-        stream.write(146)
+        stream.write(143)
         writeValue(stream, value.toList())
       }
       is RectMessage -> {
-        stream.write(147)
+        stream.write(144)
         writeValue(stream, value.toList())
       }
       is WindowLayoutMessage -> {
-        stream.write(148)
+        stream.write(145)
         writeValue(stream, value.toList())
       }
       is FeedbackConfigMessage -> {
-        stream.write(149)
+        stream.write(146)
         writeValue(stream, value.toList())
       }
       is SecureBlobInfo -> {
-        stream.write(150)
+        stream.write(147)
         writeValue(stream, value.toList())
       }
       is AppInfoMessage -> {
-        stream.write(151)
+        stream.write(148)
         writeValue(stream, value.toList())
       }
       is PackInfoMessage -> {
-        stream.write(152)
+        stream.write(149)
         writeValue(stream, value.toList())
       }
       is PackCheckMessage -> {
-        stream.write(153)
+        stream.write(150)
         writeValue(stream, value.toList())
       }
       is PackStorageMessage -> {
-        stream.write(154)
+        stream.write(151)
         writeValue(stream, value.toList())
       }
       is PackOfferMessage -> {
-        stream.write(155)
+        stream.write(152)
         writeValue(stream, value.toList())
       }
       is VoiceRequestMessage -> {
-        stream.write(156)
+        stream.write(153)
         writeValue(stream, value.toList())
       }
       is VoiceEventMessage -> {
-        stream.write(157)
+        stream.write(154)
         writeValue(stream, value.toList())
       }
       is WriterInfoMessage -> {
-        stream.write(158)
+        stream.write(155)
         writeValue(stream, value.toList())
       }
       is WriterRequestMessage -> {
-        stream.write(159)
+        stream.write(156)
         writeValue(stream, value.toList())
       }
       is WriterResultMessage -> {
-        stream.write(160)
-        writeValue(stream, value.toList())
-      }
-      is ImageRequestMessage -> {
-        stream.write(161)
-        writeValue(stream, value.toList())
-      }
-      is ImageEventMessage -> {
-        stream.write(162)
+        stream.write(157)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -2028,21 +1809,6 @@ interface ImeHostApi {
   fun stopVoice()
   /** Stop and discard: no more text events, then `stopped`. */
   fun cancelVoice()
-  /**
-   * Asks the helper to make one picture with the installed image pack (512x512, 4 steps). Returns once the
-   * request was handed over; progress and the result arrive via ImeFlutterApi.onImageEvent. One at a time.
-   */
-  suspend fun makeImage(request: ImageRequestMessage): ImageStartStatus
-  /** Asks the helper to stop the picture being made: a `cancelled` event follows. Does nothing when idle. */
-  fun stopImage()
-  /** Inserts the picture at [path] (a PNG made by makeImage) into the focused field through a content URI. */
-  fun insertImage(path: String): ImageInsertStatus
-  /** Saves a copy to Pictures/BooBoard (MediaStore). Returns false on failure. */
-  fun saveImage(path: String): Boolean
-  /** Opens the system share sheet for the picture. */
-  fun shareImage(path: String)
-  /** Opens https://booboard.com/report in the browser (BooBoard itself stays offline; nothing is attached). */
-  fun openImageReportPage()
   /** Whether writing help can run, and the installed pack's prompt format. Cheap; call when the strip opens. */
   fun writerInfo(): WriterInfoMessage
   /**
@@ -2061,6 +1827,24 @@ interface ImeHostApi {
   suspend fun translate(text: String, from: String, to: String): String
   /** Frees the loaded translation model (panel closed, memory pressure). */
   fun releaseTranslator()
+  /**
+   * Ids of the packs the store delivers in this build (play); empty when every pack is imported from a file
+   * (foss). The panels send these to the app's Packs screen and offer Download + Import for the rest.
+   */
+  fun storePackIds(): List<String>
+  /**
+   * Same as AppHostApi.openPackDownload, started from the keyboard: the user's browser downloads the
+   * published pack file [fileName] (BooBoard has no internet permission). Throws code `bad_link` for an
+   * unknown file name and `no_browser` when no app can open the link.
+   */
+  fun openPackDownload(fileName: String)
+  /**
+   * Opens BooBoard's small import screen over the app being typed in: the system file picker starts in
+   * Downloads, the chosen file is checked (signature, hashes) and installed like AppHostApi.importPack, the
+   * result shows in a small dialog, and the screen closes. [fileName] is the file the panel expects (shown as
+   * a hint; any valid pack is accepted). An install announces DataSections.packs to both engines.
+   */
+  fun openPackImport(fileName: String)
   fun getWindowMetrics(): WindowMetricsMessage
   fun getCurrentEditorInfo(): EditorInfoMessage?
   fun isInputViewShown(): Boolean
@@ -2722,109 +2506,6 @@ interface ImeHostApi {
         }
       }
       run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.booboard.ImeHostApi.makeImage$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { message, reply ->
-            val args = message as List<Any?>
-            val requestArg = args[0] as ImageRequestMessage
-            CoroutineScope(Dispatchers.Main).launch {
-              val wrapped: List<Any?> = try {
-                listOf(api.makeImage(requestArg))
-              } catch (exception: Throwable) {
-                MessagesPigeonUtils.wrapError(exception)
-              }
-              reply.reply(wrapped)
-            }
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
-      run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.booboard.ImeHostApi.stopImage$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { _, reply ->
-            val wrapped: List<Any?> = try {
-              api.stopImage()
-              listOf(null)
-            } catch (exception: Throwable) {
-              MessagesPigeonUtils.wrapError(exception)
-            }
-            reply.reply(wrapped)
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
-      run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.booboard.ImeHostApi.insertImage$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { message, reply ->
-            val args = message as List<Any?>
-            val pathArg = args[0] as String
-            val wrapped: List<Any?> = try {
-              listOf(api.insertImage(pathArg))
-            } catch (exception: Throwable) {
-              MessagesPigeonUtils.wrapError(exception)
-            }
-            reply.reply(wrapped)
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
-      run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.booboard.ImeHostApi.saveImage$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { message, reply ->
-            val args = message as List<Any?>
-            val pathArg = args[0] as String
-            val wrapped: List<Any?> = try {
-              listOf(api.saveImage(pathArg))
-            } catch (exception: Throwable) {
-              MessagesPigeonUtils.wrapError(exception)
-            }
-            reply.reply(wrapped)
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
-      run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.booboard.ImeHostApi.shareImage$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { message, reply ->
-            val args = message as List<Any?>
-            val pathArg = args[0] as String
-            val wrapped: List<Any?> = try {
-              api.shareImage(pathArg)
-              listOf(null)
-            } catch (exception: Throwable) {
-              MessagesPigeonUtils.wrapError(exception)
-            }
-            reply.reply(wrapped)
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
-      run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.booboard.ImeHostApi.openImageReportPage$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { _, reply ->
-            val wrapped: List<Any?> = try {
-              api.openImageReportPage()
-              listOf(null)
-            } catch (exception: Throwable) {
-              MessagesPigeonUtils.wrapError(exception)
-            }
-            reply.reply(wrapped)
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
-      run {
         val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.booboard.ImeHostApi.writerInfo$separatedMessageChannelSuffix", codec)
         if (api != null) {
           channel.setMessageHandler { _, reply ->
@@ -2917,6 +2598,57 @@ interface ImeHostApi {
           channel.setMessageHandler { _, reply ->
             val wrapped: List<Any?> = try {
               api.releaseTranslator()
+              listOf(null)
+            } catch (exception: Throwable) {
+              MessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.booboard.ImeHostApi.storePackIds$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              listOf(api.storePackIds())
+            } catch (exception: Throwable) {
+              MessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.booboard.ImeHostApi.openPackDownload$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val fileNameArg = args[0] as String
+            val wrapped: List<Any?> = try {
+              api.openPackDownload(fileNameArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              MessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.booboard.ImeHostApi.openPackImport$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val fileNameArg = args[0] as String
+            val wrapped: List<Any?> = try {
+              api.openPackImport(fileNameArg)
               listOf(null)
             } catch (exception: Throwable) {
               MessagesPigeonUtils.wrapError(exception)
@@ -3947,24 +3679,6 @@ class ImeFlutterApi(private val binaryMessenger: BinaryMessenger, private val me
 {
     val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
     val channelName = "dev.flutter.pigeon.booboard.ImeFlutterApi.onVoiceEvent$separatedMessageChannelSuffix"
-    val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
-    channel.send(listOf(eventArg)) {
-      if (it is List<*>) {
-        if (it.size > 1) {
-          callback(Result.failure(FlutterError(it[0] as String, it[1] as String, it[2] as String?)))
-        } else {
-          callback(Result.success(Unit))
-        }
-      } else {
-        callback(Result.failure(MessagesPigeonUtils.createConnectionError(channelName)))
-      } 
-    }
-  }
-  /** Picture making events (Images), in order, on the main thread. The last one is `done`, `cancelled` or `error`. */
-  fun onImageEvent(eventArg: ImageEventMessage, callback: (Result<Unit>) -> Unit)
-{
-    val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
-    val channelName = "dev.flutter.pigeon.booboard.ImeFlutterApi.onImageEvent$separatedMessageChannelSuffix"
     val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
     channel.send(listOf(eventArg)) {
       if (it is List<*>) {

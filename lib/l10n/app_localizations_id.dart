@@ -103,9 +103,6 @@ class AppLocalizationsId extends AppLocalizations {
   String get homeAboutSubtitle => 'Versi, lisensi, dan kode sumber';
 
   @override
-  String get homeImages => 'Gambar';
-
-  @override
   String get homeAboutBooBoard => 'Tentang BooBoard';
 
   @override
@@ -114,44 +111,6 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get websiteNoBrowser =>
       'Tidak ada browser yang bisa membuka booboard.com.';
-
-  @override
-  String get imagesSoonTitle => 'Gambar *segera hadir*';
-
-  @override
-  String get imagesSoonBody =>
-      'Buat gambar dari kata-kata Anda, langsung di ponsel ini. Seperti semua hal di BooBoard, fitur ini akan bekerja offline.';
-
-  @override
-  String get imagesTitle => 'Buat *gambar*';
-
-  @override
-  String get imagesBody =>
-      'Ketik beberapa kata dan BooBoard membuat gambar langsung di ponsel ini. Tidak ada yang online.';
-
-  @override
-  String get imagesStep1Title => 'Dapatkan paket Gambar';
-
-  @override
-  String get imagesStep1Body =>
-      'Di Paket model, ketuk Unduh, lalu Impor. Ukurannya 1,7 GB.';
-
-  @override
-  String get imagesStep2Title => 'Buka Gambar di keyboard';
-
-  @override
-  String get imagesStep2Body =>
-      'Ketuk kisi di kiri bilah saran, lalu tombol gambar.';
-
-  @override
-  String get imagesStep3Title => 'Ketik yang kamu mau, ketuk “Make”';
-
-  @override
-  String get imagesStep3Body =>
-      'Butuh satu atau dua menit. Lalu “Insert”, “Save”, atau “Share”.';
-
-  @override
-  String get imagesOpenPacks => 'Buka Paket model';
 
   @override
   String get aboutWebsite => 'Situs web';

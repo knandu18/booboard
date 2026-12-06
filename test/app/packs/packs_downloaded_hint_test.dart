@@ -208,10 +208,10 @@ void main() {
     expect(store.value.packs.downloaded, [_voiceId]);
   });
 
-  test('every pack kind has an icon, the image kind a photo', () {
+  test('every pack kind has an icon, the writer kind sparkles', () {
     for (final kind in PackKind.values) {
       expect(packKindIcon(kind), isA<IconData>());
     }
-    expect(packKindIcon(PackKind.image), Icons.image_outlined);
+    expect(packKindIcon(PackKind.writer), Icons.auto_awesome_outlined);
   });
 }

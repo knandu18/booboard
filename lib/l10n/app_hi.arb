@@ -142,10 +142,6 @@
     "x-review": true
   },
   "homeAboutSubtitle": "संस्करण, लाइसेंस और स्रोत कोड",
-  "homeImages": "चित्र",
-  "@homeImages": {
-    "x-review": true
-  },
   "homeAboutBooBoard": "BooBoard के बारे में",
   "@homeAboutBooBoard": {
     "x-review": true
@@ -158,23 +154,6 @@
   "@websiteNoBrowser": {
     "x-review": true
   },
-  "imagesSoonTitle": "चित्र *जल्द आ रहे हैं*",
-  "@imagesSoonTitle": {
-    "x-review": true
-  },
-  "imagesSoonBody": "अपने शब्दों से चित्र बनाएँ, इसी फ़ोन पर। BooBoard की हर चीज़ की तरह, यह भी ऑफ़लाइन काम करेगा।",
-  "@imagesSoonBody": {
-    "x-review": true
-  },
-  "imagesTitle": "*तस्वीरें* बनाएँ",
-  "imagesBody": "कुछ शब्द लिखें और BooBoard इसी फ़ोन पर तस्वीर बना देता है। कुछ भी ऑनलाइन नहीं जाता।",
-  "imagesStep1Title": "इमेज पैक लें",
-  "imagesStep1Body": "मॉडल पैक में “डाउनलोड करें” पर टैप करें, फिर “आयात करें” पर। यह 1.7 GB का है।",
-  "imagesStep2Title": "कीबोर्ड में इमेज खोलें",
-  "imagesStep2Body": "सुझाव पट्टी के बाईं ओर ग्रिड पर टैप करें, फिर तस्वीर वाले बटन पर।",
-  "imagesStep3Title": "जो चाहिए वह लिखें, “Make” पर टैप करें",
-  "imagesStep3Body": "इसमें एक-दो मिनट लगते हैं। फिर “Insert”, “Save” या “Share”।",
-  "imagesOpenPacks": "मॉडल पैक खोलें",
   "aboutWebsite": "वेबसाइट",
   "@aboutWebsite": {
     "x-review": true

@@ -49,6 +49,18 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <!--
+          The keyboard's pack import screen: a file picker and an install dialog over the app being typed in.
+          Handles its own configuration changes so a rotation never restarts an install.
+        -->
+        <activity
+            android:name=".packs.PackImportActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/PackImportTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|density|fontScale|layoutDirection|locale|uiMode" />
+
         <!-- The keyboard. Only the system can bind it (BIND_INPUT_METHOD). -->
         <service
             android:name=".ime.BooBoardImeService"
@@ -64,36 +76,13 @@
         </service>
 
         <!--
-          Offline pictures (Images). Runs in its own process so that running out of memory ends only this
-          helper, never the keyboard. Only the keyboard (this app) can bind it; no foreground service.
-        -->
-        <service
-            android:name=".images.ImagesService"
-            android:process=":images"
-            android:exported="false" />
-
-        <!--
-          Writing help (a small language model, llama.cpp). Same idea as Images: its own process so that running
+          Writing help (a small language model, llama.cpp). Runs in its own process so that running
           out of memory ends only this helper. Only the keyboard (this app) can bind it; no foreground service.
         -->
         <service
             android:name=".writer.WriterService"
             android:process=":writer"
             android:exported="false" />
-
-        <!--
-          Hands finished pictures to other apps (insert into a field, share sheet) as content URIs. Not exported:
-          only a URI the keyboard grants itself can be read, and only files under cache/images/ exist for it.
-        -->
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.images"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/image_paths" />
-        </provider>
 
         <!-- Don't delete: used by the Flutter tool to generate GeneratedPluginRegistrant. -->
         <meta-data

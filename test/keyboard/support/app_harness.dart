@@ -67,6 +67,10 @@ class AppHarness {
     when(() => host.setSecureWindow(any())).thenAnswer((_) async {});
     when(() => host.showInputMethodPicker()).thenAnswer((_) async {});
     when(() => host.openSettings(any())).thenAnswer((_) async {});
+    // Packs: this build has no store, so panels offer Download and Import.
+    when(() => host.storePackIds()).thenAnswer((_) async => const []);
+    when(() => host.openPackDownload(any())).thenAnswer((_) async {});
+    when(() => host.openPackImport(any())).thenAnswer((_) async {});
     when(() => host.switchToNextInputMethod(any())).thenAnswer((_) async => true);
     when(() => host.setNavigationBarStyle(any())).thenAnswer((_) async {});
     when(() => host.getAppLabel(any())).thenAnswer((_) async => null);

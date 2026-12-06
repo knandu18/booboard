@@ -63,6 +63,37 @@ std::string fix_prefix() {
     return s;
 }
 
+// A second and a third prefix of about the same size, as a rewrite request and some other request would have.
+std::string rewrite_prefix() {
+    return
+        "<|im_start|>system\n"
+        "You rewrite short messages written on a phone keyboard. The user sends one message inside <text> tags. "
+        "Return only the rewritten message, nothing else: no quotes, no comments, no tags, no explanation.\n"
+        "Rules:\n"
+        "1. Make the message sound friendly and polite.\n"
+        "2. Keep the meaning, the language and the person of the message.\n"
+        "3. Do not add new information.\n"
+        "Examples:\n"
+        "<text>send me the file now</text> -> Could you please send me the file when you have a moment?\n"
+        "<text>you are late again</text> -> I noticed you are running a bit late, is everything okay?\n"
+        "<text>no i dont want that</text> -> Thanks for offering, but I would rather not.\n"
+        "<text>call me back</text> -> Could you call me back when you get a chance?\n"
+        "<|im_end|>\n"
+        "<|im_start|>user\n";
+}
+
+std::string third_prefix() {
+    return
+        "<|im_start|>system\n"
+        "You shorten text from a phone keyboard. The user sends one piece of text inside <text> tags. "
+        "Return only a shorter version with the same meaning, nothing else.\n"
+        "Examples:\n"
+        "<text>I was wondering if you might possibly be able to come over tomorrow afternoon</text> -> Can you come over tomorrow afternoon?\n"
+        "<text>Thank you so much for everything that you did for us yesterday</text> -> Thanks for yesterday!\n"
+        "<|im_end|>\n"
+        "<|im_start|>user\n";
+}
+
 std::string fix_prompt(const std::string& text) {
     return "<text>" + text + "</text><|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n";
 }
@@ -113,8 +144,8 @@ int main(int argc, char** argv) {
     const double first_prefill = engine->stats().prefix_ms + engine->stats().prompt_ms;
     check(r1 == WriterResult::Ok && !engine->stats().prefix_reused, "first call evaluates the prefix");
     check(engine->stats().prefix_tokens >= 250, "prefix is about 300 tokens");
-    std::printf("  prefix cache: %s, copy %.1f MB\n",
-                engine->uses_state_snapshot() ? "state snapshot (recurrent/hybrid model)" : "KV trim",
+    std::printf("  prefix cache: state copy of the prefix (%s model), %zu kept, %.1f MB\n",
+                engine->uses_state_snapshot() ? "recurrent/hybrid" : "attention-only", engine->cached_prefix_count(),
                 engine->state_snapshot_bytes() / 1048576.0);
 
     rq.prompt = fix_prompt("their going to the shop tomorow");
@@ -126,14 +157,17 @@ int main(int argc, char** argv) {
     check(second_prefill * 3 < first_prefill, "second prefill is much faster than the first");
     std::printf("  prefill: first %.0f ms, second %.0f ms\n", first_prefill, second_prefill);
 
-    // Same sentence with the prefix rebuilt from scratch must give the same text as the cached run.
+    // Same sentence with the prefix rebuilt from scratch must give the same text as the cached run. Two other
+    // prefixes push the fix prefix out of the cache (it keeps the two most recently used).
     WriterRequest other = rq;
     other.cache_prefix = fix_prefix() + " ";
     other.prompt = fix_prompt("hello");
-    engine->generate(other);  // different prefix: the cache is replaced
+    engine->generate(other);
+    other.cache_prefix = fix_prefix() + "  ";
+    engine->generate(other);
     WriterResult r3 = engine->generate(rq);
     report("call 3 (rebuilt prefix)", *engine, r3);
-    check(!engine->stats().prefix_reused, "changed prefix is evaluated again");
+    check(!engine->stats().prefix_reused, "a prefix that was pushed out of the cache is evaluated again");
     check(engine->last_text() == cached_text, "cached and uncached runs give the same text");
 
     std::printf("\n(b) stopAtNewline\n");
@@ -207,6 +241,92 @@ int main(int argc, char** argv) {
     WriterResult e2 = engine->generate(rq);
     report("call after too_long", *engine, e2);
     check(e2 == WriterResult::Ok && engine->stats().prefix_reused, "the cached prefix survives a rejected call");
+
+    std::printf("\n(f) two remembered prefixes (fix = A, rewrite = B, third = C), as in one writing-help press\n");
+    {
+        const std::string pa = fix_prefix(), pb = rewrite_prefix(), pc = third_prefix();
+        WriterRequest q;
+        q.max_tokens = 48;
+        q.stop_at_newline = true;
+        auto run = [&](const char* label, const std::string& prefix, const std::string& prompt) {
+            q.cache_prefix = prefix;
+            q.prompt = prompt;
+            WriterResult r = engine->generate(q);
+            report(label, *engine, r);
+            std::printf("  cached prefixes: %zu, copies %.1f MB\n", engine->cached_prefix_count(),
+                        engine->state_snapshot_bytes() / 1048576.0);
+            return r;
+        };
+        const std::string pa_prompt = fix_prompt("she dont like coffee");
+        const std::string pb_prompt = fix_prompt("give me the report");
+
+        // Start from a cache without A and B: other prefixes push out everything older.
+        run("warm-up 1", pc, fix_prompt("hello there"));
+        run("warm-up 2", pc + " ", fix_prompt("hello there"));
+        run("warm-up 3", pc + "  ", fix_prompt("hello there"));
+
+        WriterResult f1 = run("A (fix)", pa, pa_prompt);
+        const std::string a_text = engine->last_text();
+        check(f1 == WriterResult::Ok && !engine->stats().prefix_reused, "A is evaluated the first time");
+        WriterResult f2 = run("B (rewrite)", pb, pb_prompt);
+        const std::string b_text = engine->last_text();
+        check(f2 == WriterResult::Ok && !engine->stats().prefix_reused, "B is evaluated the first time");
+        WriterResult f3 = run("B again", pb, pb_prompt);
+        check(f3 == WriterResult::Ok && engine->stats().prefix_reused, "B is reused right after");
+        check(engine->last_text() == b_text, "B restored from the cache gives the same text");
+
+        // Raw continuation with an empty prefix (the finish requests).
+        q.max_tokens = 6;
+        q.stop_at_newline = false;
+        WriterResult f4 = run("empty prefix", "", "The capital of France is");
+        check(f4 == WriterResult::Ok && !engine->stats().prefix_reused && engine->stats().prefix_tokens == 0 &&
+                  !engine->last_text().empty(),
+              "an empty prefix works and is not a cache hit");
+        check(engine->cached_prefix_count() == 2, "the empty prefix did not drop the remembered prefixes");
+        q.max_tokens = 48;
+        q.stop_at_newline = true;
+
+        WriterResult f5 = run("A after empty", pa, pa_prompt);
+        check(f5 == WriterResult::Ok && engine->stats().prefix_reused, "A is reused after the empty prefix");
+        check(engine->last_text() == a_text, "A restored from the cache gives the same text as evaluated");
+        WriterResult f6 = run("B after A", pb, pb_prompt);
+        check(f6 == WriterResult::Ok && engine->stats().prefix_reused, "B is reused after A");
+        check(engine->last_text() == b_text, "B restored after A gives the same text again");
+
+        // Now B is the most recent and A the least recent: C evicts A.
+        WriterResult f7 = run("C (third)", pc, fix_prompt("hello there"));
+        check(f7 == WriterResult::Ok && !engine->stats().prefix_reused && engine->cached_prefix_count() == 2,
+              "C is evaluated and the cache stays at two");
+        WriterResult f8 = run("B after C", pb, pb_prompt);
+        check(f8 == WriterResult::Ok && engine->stats().prefix_reused, "B (more recent than A) survived C");
+        // Order is now B, C: A is evaluated again and evicts C.
+        WriterResult f9 = run("A after C", pa, pa_prompt);
+        check(f9 == WriterResult::Ok && !engine->stats().prefix_reused, "A (least recently used) was evicted by C");
+        check(engine->last_text() == a_text, "A evaluated again gives the same text as the first time");
+        WriterResult f10 = run("C after A", pc, fix_prompt("hello there"));
+        check(f10 == WriterResult::Ok && !engine->stats().prefix_reused, "C was evicted by A in turn");
+
+        // Cancel in the middle of a long prefix: that prefix must not be remembered.
+        const std::string long_prefix = pa + pb + pa;
+        q.cache_prefix = long_prefix;
+        q.prompt = pa_prompt;
+        std::thread stopper([&] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(150));
+            engine->cancel();
+        });
+        WriterResult f11 = engine->generate(q);
+        stopper.join();
+        report("long prefix cancelled", *engine, f11);
+        if (f11 == WriterResult::Cancelled && engine->stats().generated_tokens == 0) {
+            WriterResult f12 = run("long prefix again", long_prefix, pa_prompt);
+            check(f12 == WriterResult::Ok && !engine->stats().prefix_reused,
+                  "a prefix cancelled half way is not remembered");
+        } else {
+            std::printf("  (the long prefix finished before the cancel, half-way check skipped)\n");
+        }
+        WriterResult f13 = run("A after cancel", pa, pa_prompt);
+        check(f13 == WriterResult::Ok && !engine->last_text().empty(), "the engine still works after the cancel");
+    }
 
     std::printf("\n%s (%d failed)\n", g_failed == 0 ? "ALL PASSED" : "FAILED", g_failed);
     return g_failed == 0 ? 0 : 1;

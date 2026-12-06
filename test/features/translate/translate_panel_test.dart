@@ -9,6 +9,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:booboard/src/bridge/messages.g.dart';
 import 'package:booboard/src/core/input_field_info.dart';
 import 'package:booboard/src/features/translate/translate_feature.dart';
+import 'package:booboard/src/packs/pack_catalog.dart';
 import 'package:booboard/src/features/translate/translate_languages.dart';
 import 'package:booboard/src/features/translate/translate_pair_panel.dart';
 import 'package:booboard/src/features/translate/translate_panel.dart';
@@ -158,19 +159,18 @@ void main() {
       expect(find.text('Type here to translate'), findsOneWidget);
     });
 
-    testWidgets('a missing pack says which pack to get, privately, and Get opens Model packs', (tester) async {
+    testWidgets('a missing pack says which pack to get, privately, and offers Download and Import', (tester) async {
       final (h, probe) = await boot(tester);
       when(() => h.host.translate(any(), any(), any()))
           .thenAnswer((_) async => throw PlatformException(code: 'no_pack'));
       await tap(tester, find.bySemanticsLabel('Translate'));
       _redirectOf(probe).onText('hi');
       await waitForTranslation(tester);
-      expect(find.textContaining('No English → Spanish pack yet'), findsOneWidget);
-      expect(find.textContaining('your browser downloads it'), findsOneWidget);
+      expect(find.text('Opens your browser · 116 MB'), findsOneWidget);
       expect(find.text('hi'), findsOneWidget, reason: 'what was typed stays in the box');
       expect(h.editor.text, '', reason: 'nothing reaches the app without a translation');
-      await tap(tester, find.bySemanticsLabel('Get the translation pack'));
-      verify(() => h.host.openSettings('packs')).called(1);
+      expect(find.text('Download'), findsOneWidget);
+      expect(find.text('Import'), findsOneWidget);
     });
 
     testWidgets('a pair whose pack is not published says so and offers no Get', (tester) async {
@@ -218,6 +218,194 @@ void main() {
         TranslatePanel(session: probe.session!, from: 'en', to: 'es', installedPairs: () async => const {}),
       );
       expect(probe.session!.panel.value, isA<TranslatePanel>());
+    });
+  });
+
+  group('getting a pack', () {
+    const esEn = CatalogPack(
+      id: 'translate-es-en',
+      kind: PackKind.translation,
+      name: 'Spanish → English',
+      fileName: 'translate-es-en.boopack',
+      sizeBytes: 120000000,
+      translationPair: 'es>en',
+    );
+    const enFr = CatalogPack(
+      id: 'translate-en-fr',
+      kind: PackKind.translation,
+      name: 'English → French',
+      fileName: 'translate-en-fr.boopack',
+      sizeBytes: 90000000,
+      translationPair: 'en>fr',
+    );
+    CatalogPack? both(String key) => switch (key) {
+      'es>en' => esEn,
+      'en>fr' => enFr,
+      _ => catalogTranslation(key),
+    };
+
+    /// The bar with the pack missing: typed 'hi', the engine says no_pack.
+    Future<(AppHarness, _Probe)> noPackBar(
+      WidgetTester tester, {
+      BooBoardSettings? settings,
+      List<String> storeIds = const [],
+    }) async {
+      final (h, probe) = await boot(tester, settings: settings);
+      when(() => h.host.storePackIds()).thenAnswer((_) async => storeIds);
+      when(() => h.host.translate(any(), any(), any()))
+          .thenAnswer((_) async => throw PlatformException(code: 'no_pack'));
+      await tap(tester, find.bySemanticsLabel('Translate'));
+      _redirectOf(probe).onText('hi');
+      await waitForTranslation(tester);
+      return (h, probe);
+    }
+
+    testWidgets('Download remembers the pack and opens the browser on its file', (tester) async {
+      final (h, _) = await noPackBar(tester);
+      expect(h.store.value.packs.downloaded, isEmpty);
+      await tap(tester, find.bySemanticsLabel('Download the English to Spanish pack, 116 MB'));
+      expect(h.store.value.packs.downloaded, ['translate-en-es']);
+      verify(() => h.host.openPackDownload('translate-en-es.boopack')).called(1);
+      verifyNever(() => h.host.openSettings(any()));
+    });
+
+    testWidgets('after Download the note asks for Import, which is the main button', (tester) async {
+      final (h, _) = await noPackBar(
+        tester,
+        settings: _settings().copyWith(packs: const PacksSettings(downloaded: ['translate-en-es'])),
+      );
+      expect(find.text('Downloaded? Tap Import'), findsOneWidget);
+      expect(find.text('Download'), findsNothing);
+      await tap(tester, find.bySemanticsLabel('Import the English to Spanish pack from Downloads'));
+      verify(() => h.host.openPackImport('translate-en-es.boopack')).called(1);
+      await tap(tester, find.bySemanticsLabel('Download the English to Spanish pack again'));
+      verify(() => h.host.openPackDownload('translate-en-es.boopack')).called(1);
+    });
+
+    testWidgets('Import works without downloading first', (tester) async {
+      final (h, _) = await noPackBar(tester);
+      await tap(tester, find.bySemanticsLabel('Import the English to Spanish pack from Downloads'));
+      verify(() => h.host.openPackImport('translate-en-es.boopack')).called(1);
+      verifyNever(() => h.host.openPackDownload(any()));
+      expect(h.store.value.packs.downloaded, isEmpty);
+    });
+
+    testWidgets('where the store delivers the pack, Get opens the Packs screen', (tester) async {
+      final (h, _) = await noPackBar(tester, storeIds: ['translate-en-es']);
+      expect(find.text('Download'), findsNothing);
+      expect(find.text('Import'), findsNothing);
+      await tap(tester, find.bySemanticsLabel('Get the translation pack'));
+      verify(() => h.host.openSettings('packs')).called(1);
+      verifyNever(() => h.host.openPackDownload(any()));
+    });
+
+    testWidgets('no browser: a short note, and the pack is not marked as downloaded', (tester) async {
+      final (h, _) = await noPackBar(tester);
+      when(() => h.host.openPackDownload(any())).thenAnswer((_) async => throw PlatformException(code: 'no_browser'));
+      await tap(tester, find.bySemanticsLabel('Download the English to Spanish pack, 116 MB'));
+      await tester.pump();
+      expect(find.text('No browser found to download with'), findsOneWidget);
+      expect(h.store.value.packs.downloaded, isEmpty);
+    });
+
+    testWidgets('a pair through English acts on the first missing pack and says which', (tester) async {
+      final (h, probe) = await boot(
+        tester,
+        settings: _settings(from: 'es', to: 'fr'),
+      );
+      when(() => h.host.translate(any(), any(), any()))
+          .thenAnswer((_) async => throw PlatformException(code: 'no_pack'));
+      probe.session!.openPanel(
+        TranslatePanel(
+          session: probe.session!,
+          from: 'es',
+          to: 'fr',
+          installedPairs: () async => const {},
+          catalog: both,
+        ),
+      );
+      await tester.pump();
+      _redirectOf(probe).onText('hola');
+      await waitForTranslation(tester);
+      expect(find.text('Needs 2 packs. First: Spanish → English (120 MB)'), findsOneWidget);
+      await tap(tester, find.bySemanticsLabel('Download the Spanish to English pack, 120 MB'));
+      verify(() => h.host.openPackDownload('translate-es-en.boopack')).called(1);
+      expect(h.store.value.packs.downloaded, ['translate-es-en']);
+    });
+
+    testWidgets('with the first of two packs installed, the second is next', (tester) async {
+      final (h, probe) = await boot(
+        tester,
+        settings: _settings(from: 'es', to: 'fr'),
+      );
+      when(() => h.host.translate(any(), any(), any()))
+          .thenAnswer((_) async => throw PlatformException(code: 'no_pack'));
+      probe.session!.openPanel(
+        TranslatePanel(
+          session: probe.session!,
+          from: 'es',
+          to: 'fr',
+          installedPairs: () async => const {'es>en'},
+          catalog: both,
+        ),
+      );
+      await tester.pump();
+      _redirectOf(probe).onText('hola');
+      await waitForTranslation(tester);
+      expect(find.text('Needs 1 more pack: English → French (90 MB)'), findsOneWidget);
+      await tap(tester, find.bySemanticsLabel('Download the English to French pack, 90 MB'));
+      verify(() => h.host.openPackDownload('translate-en-fr.boopack')).called(1);
+    });
+
+    testWidgets('a pack installed while the bar is open translates the typed text without retyping', (tester) async {
+      final (h, probe) = await boot(tester);
+      var installed = false;
+      when(() => h.host.translate(any(), any(), any())).thenAnswer((inv) async {
+        if (!installed) throw PlatformException(code: 'no_pack');
+        return 'ES:${inv.positionalArguments[0] as String}';
+      });
+      await tap(tester, find.bySemanticsLabel('Translate'));
+      _redirectOf(probe).onText('hi');
+      await waitForTranslation(tester);
+      expect(find.textContaining('Opens your browser'), findsOneWidget);
+      installed = true;
+      await h.events.onSettingsChanged(['data.packs']);
+      await waitForTranslation(tester);
+      expect(h.editor.text, 'ES:hi');
+      expect(find.text('Download'), findsNothing);
+    });
+
+    testWidgets('the typed text comes back when the bar opens again after leaving to get the pack', (tester) async {
+      final (h, probe) = await noPackBar(tester);
+      await tap(tester, find.bySemanticsLabel('Import the English to Spanish pack from Downloads'));
+      // The keyboard hides while the import screen is in front, which closes the bar.
+      probe.session!.closePanel();
+      await tester.pump();
+      var installed = false;
+      when(() => h.host.translate(any(), any(), any())).thenAnswer((inv) async {
+        if (!installed) throw PlatformException(code: 'no_pack');
+        return 'ES:${inv.positionalArguments[0] as String}';
+      });
+      installed = true;
+      await tap(tester, find.bySemanticsLabel('Translate'));
+      await waitForTranslation(tester);
+      expect(find.text('hi'), findsOneWidget, reason: 'the box has what was typed');
+      expect(h.editor.text, 'ES:hi');
+    });
+
+    testWidgets('closing the bar without leaving for a pack forgets the text', (tester) async {
+      final (_, probe) = await noPackBar(tester);
+      await tap(tester, find.bySemanticsLabel('Close translation'));
+      await tap(tester, find.bySemanticsLabel('Translate'));
+      expect(find.text('Type here to translate'), findsOneWidget);
+      expect(probe.session!.panel.value, isA<TranslatePanel>());
+    });
+
+    testWidgets('a pair whose packs are not all published keeps its note and offers no button', (tester) async {
+      await noPackBar(tester, settings: _settings(to: 'de'));
+      expect(find.textContaining('not published yet'), findsOneWidget);
+      expect(find.text('Download'), findsNothing);
+      expect(find.text('Import'), findsNothing);
     });
   });
 

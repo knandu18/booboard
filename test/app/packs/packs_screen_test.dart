@@ -33,38 +33,37 @@ PackInfoMessage _voice() => PackInfoMessage(
   license: 'CC-BY-4.0',
 );
 
-PackInfoMessage _image() => PackInfoMessage(
-  id: 'images-lcm-dreamshaper-v7',
-  kind: PackKind.image,
-  name: 'Images (LCM Dreamshaper v7)',
+PackInfoMessage _writer() => PackInfoMessage(
+  id: 'writer-qwen3-0-6b-v2',
+  kind: PackKind.writer,
+  name: 'Writing help (Qwen3 0.6B)',
   version: 1,
   languages: const ['en'],
-  sizeBytes: 1700 * 1024 * 1024,
-  engine: 'sdcpp-gguf',
-  license: 'CreativeML-OpenRAIL-M',
+  sizeBytes: 1220 * 1024 * 1024,
+  engine: 'llama-cpp-gguf',
+  license: 'Apache-2.0',
 );
 
 void main() {
-  testWidgets('an installed image pack gets its own Images group; without one the group is not there', (tester) async {
+  testWidgets('an installed writing help pack gets its own group', (tester) async {
     final f = AppFakes();
-    when(() => f.platform.listPacks()).thenAnswer((_) async => [_image(), _voice()]);
+    when(() => f.platform.listPacks()).thenAnswer((_) async => [_writer(), _voice()]);
     await pumpWithServices(
       tester,
       f.services,
       const MaterialApp(localizationsDelegates: booboardLocalizationsDelegates, home: PacksScreen()),
     );
     await tester.scrollUntilVisible(
-      find.text('Images (LCM Dreamshaper v7)'),
+      find.text('Writing help (Qwen3 0.6B)'),
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('Images'), findsOneWidget);
-    expect(find.text('Images (LCM Dreamshaper v7)'), findsOneWidget);
-    expect(find.textContaining('CreativeML-OpenRAIL-M'), findsOneWidget);
-    expect(find.byIcon(Icons.image_outlined), findsOneWidget);
+    expect(find.text('Writing help'), findsOneWidget);
+    expect(find.text('Writing help (Qwen3 0.6B)'), findsOneWidget);
+    expect(find.byIcon(Icons.auto_awesome_outlined), findsOneWidget);
   });
 
-  testWidgets('without an image pack there is no Images group', (tester) async {
+  testWidgets('without a writing help pack there is no Writing help group', (tester) async {
     final g = AppFakes();
     when(() => g.platform.listPacks()).thenAnswer((_) async => [_voice()]);
     await pumpWithServices(
@@ -72,7 +71,7 @@ void main() {
       g.services,
       const MaterialApp(localizationsDelegates: booboardLocalizationsDelegates, home: PacksScreen()),
     );
-    expect(find.text('Images'), findsNothing);
+    expect(find.text('Writing help'), findsNothing);
   });
 
   testWidgets('lists voice and translation packs with sizes and licences', (tester) async {

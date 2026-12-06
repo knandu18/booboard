@@ -46,7 +46,14 @@ class _TranslateFeature extends KeyboardFeature {
     final translate = session.services.settings.value.translate;
     if (!translate.enabled || session.input.isIncognito) return;
     session.openPanel(
-      TranslatePanel(session: session, from: translate.from, to: translate.to, installedPairs: _installedPairs),
+      TranslatePanel(
+        session: session,
+        from: translate.from,
+        to: translate.to,
+        installedPairs: _installedPairs,
+        // The text that was in the box when the user left to get a pack (the keyboard hid, which closed the bar).
+        initialSource: takeStashedTranslateSource(session),
+      ),
     );
   }
 

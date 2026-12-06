@@ -1,14 +1,12 @@
 # Writing-help engine: llama.cpp as libbooboard_writer.so. Included by CMakeLists.txt when BOOBOARD_WRITER is ON.
 #
-# llama.cpp comes from BOOBOARD_LLAMA_DIR (a local source tree, b10715 / 92cedc8; see third_party/README.md).
-# stable-diffusion.cpp's ggml and llama.cpp's ggml both define a CMake target called `ggml`, so llama.cpp cannot be
-# add_subdirectory()'d next to the Images engine. It is built by ExternalProject_Add instead: its own configure and
-# build with the same toolchain, ABI, platform, STL and generator, producing static libraries that
-# booboard_writer links. No network code: curl, OpenSSL, the server, RPC and every GPU backend are off.
+# llama.cpp comes from BOOBOARD_LLAMA_DIR (a local source tree, b12921 / 08dc1ce; see third_party/README.md).
+# llama.cpp is built by ExternalProject_Add: its own configure and build with the same toolchain, ABI, platform,
+# STL and generator, producing static libraries that booboard_writer links. No network code: curl, OpenSSL, the server, RPC and every GPU backend are off.
 
 if(NOT BOOBOARD_LLAMA_DIR OR NOT EXISTS "${BOOBOARD_LLAMA_DIR}/CMakeLists.txt" OR NOT EXISTS "${BOOBOARD_LLAMA_DIR}/include/llama.h")
     message(FATAL_ERROR "llama.cpp source not found (BOOBOARD_LLAMA_DIR='${BOOBOARD_LLAMA_DIR}'). "
-        "Writing help needs a llama.cpp tree (b10715, commit 92cedc8, see third_party/README.md). "
+        "Writing help needs a llama.cpp tree (b12921, commit 08dc1ce, see third_party/README.md). "
         "Pass its absolute path to Gradle with -P booboardLlamaDir=C:/path/to/llama.cpp "
         "(or to CMake with -DBOOBOARD_LLAMA_DIR=...).")
 endif()

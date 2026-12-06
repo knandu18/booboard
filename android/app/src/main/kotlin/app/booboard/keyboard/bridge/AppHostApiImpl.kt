@@ -11,7 +11,8 @@ import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
 import android.net.Uri
 import app.booboard.keyboard.packs.DeliveredPacks
-import app.booboard.keyboard.packs.PackDownloads
+import app.booboard.keyboard.packs.PackImports
+import app.booboard.keyboard.packs.PackLinks
 import app.booboard.keyboard.packs.PackException
 import app.booboard.keyboard.packs.PackSources
 import app.booboard.keyboard.packs.PackStore
@@ -83,16 +84,10 @@ internal class AppHostApiImpl(
 
     // ---- Model packs (Wave 3) ---------------------------------------------------------
 
-    override fun importPack(uri: String): PackInfoMessage {
-        val parsed = Uri.parse(uri)
-        if (parsed.scheme != "content") throw FlutterError("bad_format", "not a content document", null)
-        val input = activity.contentResolver.openInputStream(parsed)
-            ?: throw FlutterError("bad_format", "cannot open document", null)
-        return try {
-            input.use { PackStore.get(activity).install(it).toMessage() }
-        } catch (e: PackException) {
-            throw FlutterError(e.code, e.message, null)
-        }
+    override fun importPack(uri: String): PackInfoMessage = try {
+        PackImports.install(activity.contentResolver, PackStore.get(activity), Uri.parse(uri)).toMessage()
+    } catch (e: PackException) {
+        throw FlutterError(e.code, e.message, null)
     }
 
     override fun deletePack(id: String) = PackStore.get(activity).delete(id)
@@ -130,14 +125,10 @@ internal class AppHostApiImpl(
         return installed.toMessage()
     }
 
-    override fun openPackDownload(fileName: String) {
-        val url = PackDownloads.urlFor(fileName) ?: throw FlutterError("bad_link", "not a pack file name", null)
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)
-        try {
-            activity.startActivity(intent)
-        } catch (e: ActivityNotFoundException) {
-            throw FlutterError("no_browser", "no app can open the link", null)
-        }
+    override fun openPackDownload(fileName: String) = try {
+        PackLinks.open(activity, fileName)
+    } catch (e: PackException) {
+        throw FlutterError(e.code, e.message, null)
     }
 
     override fun openWebsite() {

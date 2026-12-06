@@ -3,7 +3,8 @@ import 'package:meta/meta.dart';
 
 import '../json_util.dart';
 
-/// Model packs bookkeeping that only the settings app uses (the keyboard never reads it).
+/// Model packs bookkeeping: which packs the user sent to the browser and has not installed yet. The settings app
+/// and the keyboard (its Download and Import buttons in the writing help and translate panels) both read and write it.
 @immutable
 class PacksSettings {
   const PacksSettings({this.downloaded = const []});
@@ -22,8 +23,8 @@ class PacksSettings {
   static const int maxPending = 50;
 
   /// Ids of packs whose Download button was tapped and that are not installed yet. The browser saves the
-  /// file, but only "Import" installs it, so the Model packs screen keeps reminding the user. Cleared per
-  /// pack when it is installed (any way) or when the user hides the hint.
+  /// file, but only "Import" installs it, so the Model packs screen and the keyboard's panels keep reminding the
+  /// user. Cleared per pack when it is installed (any way) or when the user hides the hint.
   final List<String> downloaded;
 
   bool isPending(String packId) => downloaded.contains(packId);

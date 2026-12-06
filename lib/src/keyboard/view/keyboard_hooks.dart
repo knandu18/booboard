@@ -25,7 +25,6 @@ class KeyboardHooks {
     this.onVoice,
     this.voiceAvailable,
     this.onTranslate,
-    this.onImages,
     this.onWriter,
     this.writerAvailable,
     this.onToolsMenu,
@@ -54,10 +53,6 @@ class KeyboardHooks {
 
   /// Translate panel (Wave 3-T). The toolbar button only appears when set.
   final VoidCallback? onTranslate;
-
-  /// Images (offline image creation; a coming-soon panel until the model ships). The toolbar button only
-  /// appears when set.
-  final VoidCallback? onImages;
 
   /// Writing help (the sparkles button: fix the sentence, finish it). The toolbar button only appears when set and
   /// when [writerAvailable] is true (or not given). In password fields it shows greyed out and does not open.
@@ -106,7 +101,6 @@ class KeyboardHooks {
       onVoice: first((h) => h.onVoice),
       voiceAvailable: first((h) => h.voiceAvailable),
       onTranslate: first((h) => h.onTranslate),
-      onImages: first((h) => h.onImages),
       onWriter: first((h) => h.onWriter),
       writerAvailable: first((h) => h.writerAvailable),
       onToolsMenu: first((h) => h.onToolsMenu),
